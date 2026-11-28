@@ -12,6 +12,8 @@ export interface BookingDraft {
   hasKids: "yes" | "no" | "";
   kidsCount: string;
   ages: string[];
+  adultDetails?: Array<{ name: string; clothing: string; shoe: string }>;
+  childNames?: string[];
   guests?: Array<{ name: string; age: string }>;
   payment: "cash" | "debit" | "credit" | "pix" | "";
   manualCode: string;
@@ -62,6 +64,8 @@ export const readBookingDraft = (
       hasKids: value.hasKids === "yes" || value.hasKids === "no" ? value.hasKids : "",
       kidsCount: typeof value.kidsCount === "string" ? value.kidsCount : "",
       ages: Array.isArray(value.ages) ? value.ages.filter((age): age is string => typeof age === "string").slice(0, 8) : [],
+      adultDetails: Array.isArray(value.adultDetails) ? value.adultDetails.slice(0, 100).map(a => ({ name: typeof a?.name === "string" ? a.name : "", clothing: typeof a?.clothing === "string" ? a.clothing : "", shoe: typeof a?.shoe === "string" ? a.shoe : "" })) : [],
+      childNames: Array.isArray(value.childNames) ? value.childNames.slice(0, 8).map(n => typeof n === "string" ? n : "") : [],
       guests: Array.isArray(value.guests)
         ? value.guests.slice(0, 8).map((guest) => ({
             name: typeof guest?.name === "string" ? guest.name : "",

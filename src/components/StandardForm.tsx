@@ -198,9 +198,27 @@ export const StandardForm = ({
   const draftKey = bookingDraftKey(tourKey, bookingDraftId, titlePt ?? title);
   const [initialDraft] = useState(() => readBookingDraft(draftKey));
   const [name, setName] = useState(initialDraft?.name ?? "");
+  const [adultDetails, setAdultDetails] = useState(initialDraft?.adultDetails ?? []);
+  const [childNames, setChildNames] = useState(initialDraft?.childNames ?? []);
   const [cpf, setCpf] = useState(initialDraft?.cpf ?? "");
   const [phone, setPhone] = useState<PhoneValue>(initialDraft?.phone ?? { ddi: "+55", number: "" });
   const [pax, setPax] = useState(initialDraft?.pax ?? "");
+  const passengerCount = Math.min(100, Math.max(0, Math.floor(Number(pax) || 0)));
+  const diving = tourKey === "mergulho" || !!packageTourKeys?.includes("mergulho");
+  const passengerLabels = {
+    pt: ["Nome do responsável", "Nome do adulto", "Nome da criança", "Tamanho da roupa", "Número do calçado"],
+    es: ["Nombre del responsable", "Nombre del adulto", "Nombre del niño", "Talla de ropa", "Número de calzado"],
+    en: ["Lead passenger name", "Adult name", "Child name", "Clothing size", "Shoe size"],
+    fr: ["Nom du responsable", "Nom de l’adulte", "Nom de l’enfant", "Taille de vêtement", "Pointure"],
+    it: ["Nome del responsabile", "Nome dell’adulto", "Nome del bambino", "Taglia abbigliamento", "Numero di scarpe"],
+  }[lang];
+  const updateAdult = (i: number, key: "name" | "clothing" | "shoe", value: string) => {
+    setAdultDetails(old => {
+      const next = [...old];
+      next[i] = { name: "", clothing: "", shoe: "", ...next[i], [key]: value };
+      return next;
+    });
+  };
   const [date, setDate] = useState<Date | undefined>(() => initialDraft ? dateFromLocalKey(initialDraft.date) : undefined);
   const [pousada, setPousada] = useState(initialDraft?.pousada ?? "");
   const [room, setRoom] = useState(initialDraft?.room ?? "");
@@ -496,20 +514,20 @@ export const StandardForm = ({
     }
     const saved = saveBookingDraft(draftKey, {
       name, cpf, phone, pax, date: date ? localDateKey(date) : "", pousada, room, address,
-      hasKids, kidsCount, ages, payment, manualCode,
+      hasKids, kidsCount, ages, adultDetails, childNames, payment, manualCode,
     });
     if (!saved) return;
     const expiry = window.setTimeout(() => {
       clearBookingDraft(draftKey);
       setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
       setDate(undefined); setPousada(""); setRoom(""); setAddress("");
-      setHasKids(""); setKidsCount(""); setAges([]); setPayment(""); setManualCode("");
+      setHasKids(""); setKidsCount(""); setAges([]); setAdultDetails([]); setChildNames([]); setPayment(""); setManualCode("");
       setAppliedCoupon(null); setAppliedSpecial(null); setAppliedAdmin(null); setErrors({});
       setTermsAccepted(false); termsRequest.current = null;
       toast.info(lang === "pt" ? "Os dados da reserva expiraram após 10 minutos. Preencha novamente." : "Booking details expired after 10 minutes. Please fill them in again.");
     }, BOOKING_DRAFT_TTL_MS);
     return () => window.clearTimeout(expiry);
-  }, [draftKey, output, name, cpf, phone, pax, date, pousada, room, address, hasKids, kidsCount, ages, payment, manualCode, lang]);
+  }, [draftKey, output, name, cpf, phone, pax, date, pousada, room, address, hasKids, kidsCount, ages, adultDetails, childNames, payment, manualCode, lang]);
 
   if (!adultsOnly && ages.length !== kidsN && hasKids === "yes") {
     const next = [...ages];
@@ -552,21 +570,27 @@ export const StandardForm = ({
       return;
     }
     const newErrors: Record<string, boolean> = {};
-    if (!name) newErrors.name = true;
+    if (!name.trim()) newErrors.name = true;
+    for (let i = 0; i < passengerCount; i++) {
+      if (i > 0 && !adultDetails[i]?.name.trim()) newErrors[`adult${i}`] = true;
+      if (diving && !adultDetails[i]?.clothing.trim()) newErrors[`clothing${i}`] = true;
+      if (diving && !adultDetails[i]?.shoe.trim()) newErrors[`shoe${i}`] = true;
+    }
     if (requireCpf && !cpf) newErrors.cpf = true;
     if (!phone.number) newErrors.phone = true;
-    if (!pax || !Number.isInteger(Number(pax)) || Number(pax) < 1) newErrors.pax = true;
+    if (!pax || !Number.isInteger(Number(pax)) || Number(pax) < 1 || Number(pax) > 100) newErrors.pax = true;
     if (!date) newErrors.date = true;
     if (requirePousada && !pousada) newErrors.pousada = true;
     if (requirePousada && !room) newErrors.room = true;
     if (requirePousada && !address) newErrors.address = true;
     if (!adultsOnly && !hasKids) newErrors.hasKids = true;
-    if (!adultsOnly && hasKids === "yes" && cruiseFeeActive) {
+    if (!adultsOnly && hasKids === "yes") {
       const enteredKidsCount = Number(kidsCount);
       const validKidsCount = Number.isInteger(enteredKidsCount) && enteredKidsCount >= 1 && enteredKidsCount <= 8;
       if (!validKidsCount) newErrors.kidsCount = true;
       if (validKidsCount) {
         for (let i = 0; i < enteredKidsCount; i += 1) {
+          if (!childNames[i]?.trim()) newErrors[`childName${i}`] = true;
           const age = Number(ages[i]);
           if (ages[i]?.trim() === "" || !Number.isInteger(age) || age < 0 || age > 17) newErrors[`age${i}`] = true;
         }
@@ -592,7 +616,12 @@ export const StandardForm = ({
     const rows: { label: string; value: string }[] = [];
     const priceLines = priceInfo ? buildBookingPriceBreakdown(priceInfo, effectiveCoupon) : [];
     const itemizeFare = !!priceInfo && (priceInfo.embarkationFee > 0 || priceInfo.localEmbarkationFee > 0 || priceInfo.jardineiraFee > 0);
-    rows.push({ label: t.sumName, value: name });
+    rows.push({ label: passengerLabels[0], value: name });
+    for (let i = 0; i < passengerCount; i++) {
+      if (i > 0) rows.push({ label: `${passengerLabels[1]} ${i+1}`, value: adultDetails[i]?.name ?? "" });
+      if (diving) rows.push({ label: `${passengerLabels[1]} ${i+1} · ${passengerLabels[3]} / ${passengerLabels[4]}`, value: `${adultDetails[i]?.clothing} / ${adultDetails[i]?.shoe}` });
+    }
+    if (!adultsOnly && hasKids === "yes") for (let i = 0; i < kidsN; i++) rows.push({ label: `${passengerLabels[2]} ${i+1}`, value: `${childNames[i]} (${ages[i]} ${t.ageYears})` });
     if (requireCpf) rows.push({ label: "CPF", value: cpf });
     rows.push({ label: t.sumPhone, value: fullPhone(phone) });
     rows.push({ label: t.sumDate, value: dateStr });
@@ -651,6 +680,8 @@ export const StandardForm = ({
       lines.push(`Passeios incluídos: ${packageTourNames.join(" & ")}.`);
     }
     lines.push(`👤 Responsável: ${name}`);
+    for (let i = 0; i < passengerCount; i++) lines.push(`Adulto ${i+1}: ${i === 0 ? name : adultDetails[i]?.name}${diving ? ` — Roupa: ${adultDetails[i]?.clothing}; Calçado: ${adultDetails[i]?.shoe}` : ""}`);
+    if (!adultsOnly && hasKids === "yes") for (let i = 0; i < kidsN; i++) lines.push(`Criança ${i+1}: ${childNames[i]} — ${ages[i]} anos`);
     if (requireCpf && cpf.trim()) lines.push(`🪪 CPF: ${cpf.trim()}`);
     lines.push(
       `📞 Telefone: ${fullPhone(phone)}`,
@@ -865,7 +896,7 @@ export const StandardForm = ({
     setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
     setDate(undefined); setPousada(""); setRoom(""); setAddress(""); setManualCode("");
     setAppliedCoupon(null); setAppliedSpecial(null); setAppliedAdmin(null);
-    setHasKids(""); setKidsCount(""); setAges([]); setPayment(""); setOutput(null);
+    setHasKids(""); setKidsCount(""); setAges([]); setAdultDetails([]); setChildNames([]); setPayment(""); setOutput(null);
     setPendingVoucher(null); voucherCredentials.current = null;
     setTermsAccepted(false); termsRequest.current = null;
   };
@@ -1003,9 +1034,26 @@ export const StandardForm = ({
         )}
 
         <div className="space-y-5" key={shake}>
-          <Field label={t.fullName} error={errors.name} errorMsg={requiredMsg}>
-            <Input value={name} onChange={(e) => { setName(e.target.value); clearErr("name"); }} className={fieldClass} />
+          <Field label={t.passengers} error={errors.pax} errorMsg={requiredMsg}>
+            <Input value={pax} onChange={(e) => { setPax(e.target.value); clearErr("pax"); }} type="number" min={1} max={100} step={1} className={fieldClass} />
+            <p className="text-[11px] text-foreground/60 italic">{t.adultNote}</p>
           </Field>
+
+          {Array.from({ length: passengerCount }, (_, i) => (
+            <div key={i} className={i === 0 ? "space-y-3 rounded-xl border border-turquoise/40 p-3" : "space-y-3"}>
+              <Field label={i === 0 ? passengerLabels[0] : `${passengerLabels[1]} ${i+1}`} error={errors[i === 0 ? "name" : `adult${i}`]} errorMsg={requiredMsg}>
+                <Input value={i === 0 ? name : adultDetails[i]?.name ?? ""} onChange={e => { if (i === 0) setName(e.target.value); else updateAdult(i, "name", e.target.value); clearErr(i === 0 ? "name" : `adult${i}`); }} className={fieldClass} />
+              </Field>
+              {diving && <div className="grid grid-cols-2 gap-3">
+                <Field label={passengerLabels[3]} error={errors[`clothing${i}`]} errorMsg={requiredMsg}>
+                  <Input placeholder="P / M / G / GG" value={adultDetails[i]?.clothing ?? ""} onChange={e => { updateAdult(i, "clothing", e.target.value); clearErr(`clothing${i}`); }} className={fieldClass} />
+                </Field>
+                <Field label={passengerLabels[4]} error={errors[`shoe${i}`]} errorMsg={requiredMsg}>
+                  <Input placeholder="40" value={adultDetails[i]?.shoe ?? ""} onChange={e => { updateAdult(i, "shoe", e.target.value); clearErr(`shoe${i}`); }} className={fieldClass} />
+                </Field>
+              </div>}
+            </div>
+          ))}
 
           {requireCpf && (
             <Field label={t.cpfResponsible} error={errors.cpf} errorMsg={requiredMsg}>
@@ -1021,11 +1069,6 @@ export const StandardForm = ({
           <Field label={t.phone} error={errors.phone} errorMsg={requiredMsg}>
             <PhoneInput value={phone} onChange={(v) => { setPhone(v); if (v.number) clearErr("phone"); }} inputClassName={fieldClass} />
           </Field>
-          <Field label={t.passengers} error={errors.pax} errorMsg={requiredMsg}>
-            <Input value={pax} onChange={(e) => { setPax(e.target.value); clearErr("pax"); }} type="number" min={1} className={fieldClass} />
-            <p className="text-[11px] text-foreground/60 italic">{t.adultNote}</p>
-          </Field>
-
           <Field label={t.tourDate} error={errors.date} errorMsg={requiredMsg}>
             <TourDatePicker
               lang={lang}
@@ -1097,7 +1140,11 @@ export const StandardForm = ({
                   {Array.from({ length: kidsN }).map((_, i) => {
                     const badge = ageBadge(ages[i] || "");
                     return (
-                      <Field key={i} label={t.childAge(i + 1)} error={errors[`age${i}`]} errorMsg={requiredMsg}>
+                      <div key={i} className="space-y-3">
+                      <Field label={`${passengerLabels[2]} ${i+1}`} error={errors[`childName${i}`]} errorMsg={requiredMsg}>
+                        <Input value={childNames[i] ?? ""} onChange={e => { const value = e.target.value; setChildNames(old => { const next = [...old]; next[i] = value; return next; }); clearErr(`childName${i}`); }} className={fieldClass} />
+                      </Field>
+                      <Field label={t.childAge(i + 1)} error={errors[`age${i}`]} errorMsg={requiredMsg}>
                         <Input
                           type="number" min={0} max={17} step={1}
                           value={ages[i] || ""}
@@ -1109,6 +1156,7 @@ export const StandardForm = ({
                           <p className="mt-2 text-xs leading-relaxed text-amber-200/90">{CRUISE_CHILD_FEE_NOTICE[lang](cruiseFeePerPerson)}</p>
                         )}
                       </Field>
+                      </div>
                     );
                   })}
                   {kidsN > 0 && (
