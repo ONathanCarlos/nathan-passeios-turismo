@@ -24,13 +24,16 @@ export const VoucherActions = ({
   const makePng = async () => {
     const element = elementRef.current;
     if (!element) throw new Error("voucher_not_ready");
+    await document.fonts.ready;
+    await Promise.all(Array.from(element.querySelectorAll("img")).map(img => img.decode().catch(() => undefined)));
     return await toPng(element, {
       cacheBust: true,
       width: 540,
       height: 678,
       pixelRatio: 2,
       backgroundColor: "#061522",
-      style: { width: "540px", height: "678px" },
+      style: { width: "540px", height: "678px", maxWidth: "none", maxHeight: "none", boxSizing: "border-box", margin: "0", transform: "none", overflow: "hidden" },
+      filter: node => !(node instanceof HTMLElement && node.classList.contains("no-print")),
     });
   };
 
