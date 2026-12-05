@@ -37,6 +37,7 @@ export type Database = {
           status_admin: string
           status_publicacao: string
         }
+        ComputedFields: never
         Insert: {
           autorizacao_publicacao: boolean
           autorizado_em: string
@@ -108,9 +109,10 @@ export type Database = {
           request_id: string
           reserva_id: string | null
           reserva_reference: string | null
-          tour_keys: Json
+          tour_keys: NonNullable<Json>
           version: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string
           context: string
@@ -120,7 +122,7 @@ export type Database = {
           request_id: string
           reserva_id?: string | null
           reserva_reference?: string | null
-          tour_keys: Json
+          tour_keys: NonNullable<Json>
           version: string
         }
         Update: {
@@ -132,7 +134,7 @@ export type Database = {
           request_id?: string
           reserva_id?: string | null
           reserva_reference?: string | null
-          tour_keys?: Json
+          tour_keys?: NonNullable<Json>
           version?: string
         }
         Relationships: [
@@ -159,6 +161,7 @@ export type Database = {
           created_at: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           content_sha256: string
@@ -181,6 +184,7 @@ export type Database = {
           valor: string | null
           valor_jsonb: Json | null
         }
+        ComputedFields: never
         Insert: {
           chave: string
           descricao?: string | null
@@ -207,6 +211,7 @@ export type Database = {
           token_hash: string
           usado_em: string | null
         }
+        ComputedFields: never
         Insert: {
           codigo_curto?: string | null
           criado_em?: string
@@ -248,6 +253,7 @@ export type Database = {
           usado: boolean
           usado_em: string | null
         }
+        ComputedFields: never
         Insert: {
           codigo: string
           created_at?: string
@@ -290,6 +296,7 @@ export type Database = {
           texto_pt: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           avatar_url?: string | null
@@ -348,6 +355,7 @@ export type Database = {
           titulo_pt: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
@@ -409,6 +417,7 @@ export type Database = {
           origem: string | null
           telefone: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -449,6 +458,7 @@ export type Database = {
           titulo_pt: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           codigo?: string | null
@@ -522,6 +532,7 @@ export type Database = {
           urgencia: string | null
           video_url: string | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           badge?: string | null
@@ -594,6 +605,7 @@ export type Database = {
           template_version: number
           tour_key: string
         }
+        ComputedFields: never
         Insert: {
           codigo_passeio: string
           criado_em?: string
@@ -638,6 +650,7 @@ export type Database = {
           revogado_em: string | null
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           criado_em?: string
           emissao_id: string
@@ -681,6 +694,7 @@ export type Database = {
           template_version: number
           total_pessoas: number
         }
+        ComputedFields: never
         Insert: {
           atualizado_em?: string
           codigo_numero?: number | null
@@ -742,6 +756,7 @@ export type Database = {
           valor_com_desconto: number | null
           valor_original: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cupom_aplicado?: string | null
@@ -785,7 +800,7 @@ export type Database = {
           descricao_pt: string | null
           destaque: boolean
           duracao: string | null
-          gallery_imagens: Json
+          gallery_imagens: NonNullable<Json>
           horario: string | null
           id: string
           imagem_url: string | null
@@ -805,6 +820,7 @@ export type Database = {
           video_2_url: string | null
           video_url: string | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean
           badge?: string | null
@@ -817,7 +833,7 @@ export type Database = {
           descricao_pt?: string | null
           destaque?: boolean
           duracao?: string | null
-          gallery_imagens?: Json
+          gallery_imagens?: NonNullable<Json>
           horario?: string | null
           id?: string
           imagem_url?: string | null
@@ -849,7 +865,7 @@ export type Database = {
           descricao_pt?: string | null
           destaque?: boolean
           duracao?: string | null
-          gallery_imagens?: Json
+          gallery_imagens?: NonNullable<Json>
           horario?: string | null
           id?: string
           imagem_url?: string | null
