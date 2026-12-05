@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Lang, dict } from "@/lib/i18n";
-import { isCruiseDate } from "@/lib/cruiseEmbarkation";
+import { isCentralPierCruiseDate } from "@/lib/cruiseEmbarkation";
 
 const locales: Record<Lang, typeof ptBR> = { pt: ptBR, es, en: enUS, fr, it };
 
@@ -17,11 +17,11 @@ const CONFIRM: Record<Lang, string> = {
 };
 
 const LEGEND: Record<Lang, { today: string; selected: string; cruise: string }> = {
-  pt: { today: "Hoje", selected: "Data escolhida", cruise: "Dia de cruzeiro" },
-  es: { today: "Hoy", selected: "Fecha elegida", cruise: "Día de crucero" },
-  en: { today: "Today", selected: "Selected date", cruise: "Cruise date" },
-  fr: { today: "Aujourd'hui", selected: "Date choisie", cruise: "Jour de croisière" },
-  it: { today: "Oggi", selected: "Data scelta", cruise: "Giorno di crociera" },
+  pt: { today: "Hoje", selected: "Data escolhida", cruise: "Cruzeiro no Píer Central" },
+  es: { today: "Hoy", selected: "Fecha elegida", cruise: "Crucero en el Píer Central" },
+  en: { today: "Today", selected: "Selected date", cruise: "Cruise at Píer Central" },
+  fr: { today: "Aujourd'hui", selected: "Date choisie", cruise: "Croisière au Píer Central" },
+  it: { today: "Oggi", selected: "Data scelta", cruise: "Crociera al Píer Central" },
 };
 
 const LEGEND_LABEL: Record<Lang, string> = {
@@ -69,7 +69,7 @@ export const TourDatePicker = ({ lang, value, onChange, error, showCruiseDates =
           onSelect={setDraft}
           locale={locales[lang]}
           disabled={(d) => d < today}
-          modifiers={showCruiseDates ? { cruiseDate: (d) => isCruiseDate(d) } : {}}
+          modifiers={showCruiseDates ? { cruiseDate: (d) => isCentralPierCruiseDate(d) } : {}}
           modifiersStyles={{
             ...(showCruiseDates ? { cruiseDate: { outline: "2px solid #e5b94f", outlineOffset: "-3px", borderRadius: "9999px" } } : {}),
             today: { boxShadow: "inset 0 0 0 2px #66d9ef", borderRadius: "9999px" },

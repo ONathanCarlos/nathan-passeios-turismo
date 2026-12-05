@@ -10,7 +10,7 @@ describe("tour date picker cruise legend", () => {
     const legend = await screen.findByRole("group", { name: "Legenda do calendário" });
     expect(legend).toHaveTextContent("Hoje");
     expect(legend).toHaveTextContent("Data escolhida");
-    expect(legend).toHaveTextContent("Dia de cruzeiro");
+    expect(legend).toHaveTextContent("Cruzeiro no Píer Central");
   });
 
   it("hides the cruise marker when the tour does not use cruise dates", async () => {
@@ -20,6 +20,6 @@ describe("tour date picker cruise legend", () => {
     const legend = await screen.findByRole("group", { name: "Legenda do calendário" });
     expect(legend).toHaveTextContent("Hoje");
     expect(legend).toHaveTextContent("Data escolhida");
-    expect(legend).not.toHaveTextContent("Dia de cruzeiro");
+    expect(legend).not.toHaveTextContent("Cruzeiro no Píer Central");
   });
 });

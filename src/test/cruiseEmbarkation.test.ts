@@ -7,6 +7,9 @@ import {
   CRUISE_FEE_BOOKING_NOTICE,
   CRUISE_FEE_DETAIL_NOTICE,
   CRUISE_DATES,
+  CENTRAL_PIER_CRUISE_DATES,
+  cruisePackageFeeApplies,
+  isCentralPierCruiseDate,
   EMBARKATION_FEE_PER_PERSON,
   ESCUNA_EMBARKATION_FEE_PER_PERSON,
   getCruiseEmbarkationFeePerPerson,
@@ -17,13 +20,36 @@ import { calculateCardPriceIncrease, calculatePriceForPayment } from "@/lib/paym
 
 describe("cruise embarkation fee", () => {
   it("recognizes all cruise dates regardless of the cruise ship pier", () => {
-    expect(CRUISE_DATES.size).toBe(87);
+    expect(CRUISE_DATES.size).toBe(86);
     expect(isCruiseDate(new Date(2026, 9, 27))).toBe(true);
     expect(isCruiseDate(new Date(2027, 3, 7))).toBe(true);
     expect(isCruiseDate(new Date(2027, 3, 8))).toBe(false);
   });
 
-  it("applies only to schooner and catamaran bookings on a cruise date", () => {
+  it("keeps Píer Central dates separate from general cruise days and removes the canceled call", () => {
+    const portoVeleiro = new Date(2026, 11, 17);
+    const central = new Date(2026, 11, 19);
+    const bothPiers = new Date(2026, 11, 20);
+    const canceled = new Date(2027, 0, 2);
+    expect(CENTRAL_PIER_CRUISE_DATES.size).toBe(47);
+    expect([...CENTRAL_PIER_CRUISE_DATES].every((day) => CRUISE_DATES.has(day))).toBe(true);
+    expect(isCruiseDate(portoVeleiro)).toBe(true);
+    expect(isCentralPierCruiseDate(portoVeleiro)).toBe(false);
+    expect(cruiseFeeApplies("escuna", portoVeleiro)).toBe(false);
+    expect(cruisePackageFeeApplies(["catamara"], portoVeleiro)).toBe(false);
+    expect(cruiseFeeApplies("escuna", central)).toBe(true);
+    expect(cruiseFeeApplies("catamara", bothPiers)).toBe(true);
+    expect(cruisePackageFeeApplies(["buggy", "escuna"], bothPiers)).toBe(true);
+    expect(cruisePackageFeeApplies(["buggy"], bothPiers)).toBe(false);
+    expect(isCruiseDate(canceled)).toBe(false);
+    expect(cruiseFeeApplies("escuna", canceled)).toBe(false);
+    expect(cruiseFeeApplies("catamara", canceled)).toBe(false);
+    expect(cruisePackageFeeApplies(["catamara"], canceled)).toBe(false);
+    expect(cruiseFeeApplies("escuna", new Date(2027, 0, 3))).toBe(true);
+    expect(cruiseFeeApplies("escuna", new Date(2027, 0, 4))).toBe(false);
+  });
+
+  it("applies only to schooner and catamaran bookings on a Central Pier cruise date", () => {
     const date = new Date(2026, 11, 4);
     expect(cruiseFeeApplies("escuna", date)).toBe(true);
     expect(cruiseFeeApplies("catamara", date)).toBe(true);

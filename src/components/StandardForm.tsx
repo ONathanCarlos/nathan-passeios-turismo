@@ -29,7 +29,7 @@ import {
   calculateBookingAmounts,
   calculateEmbarkationFee,
   cruiseFeeApplies,
-  isCruiseDate,
+  cruisePackageFeeApplies,
   packageIncludesCruiseFeeTour,
   CRUISE_CHILD_FEE_NOTICE,
   CRUISE_FEE_BOOKING_NOTICE,
@@ -394,7 +394,7 @@ export const StandardForm = ({
       // Pacote promocional: valor fixo por passageiro, sem cupons/QR.
       const paxN = Math.max(1, parseInt(pax) || 1);
       const original = (packagePrice as number) * paxN;
-      const feeApplies = packageIncludesCruiseFeeTour(packageTourKeys) && isCruiseDate(date);
+      const feeApplies = cruisePackageFeeApplies(packageTourKeys, date);
       const feeChildAges = !adultsOnly && hasKids === "yes" ? ages.slice(0, kidsN) : [];
       const embarkation = calculateEmbarkationFee(
         feeApplies,
@@ -484,7 +484,7 @@ export const StandardForm = ({
 
   const cruiseFeeActive = tourKey
     ? cruiseFeeApplies(tourKey, date)
-    : isPackage && packageIncludesCruiseFeeTour(packageTourKeys) && isCruiseDate(date);
+    : isPackage && cruisePackageFeeApplies(packageTourKeys, date);
   const cruiseCalendarLinkVisible = tourKey === "escuna" || tourKey === "catamara"
     || (isPackage && packageIncludesCruiseFeeTour(packageTourKeys));
   const livePriceRows = useMemo(() => {
