@@ -36,6 +36,13 @@
       "when": 1794273899411,
       "tag": "0004_add_booking_terms_acceptance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796492101783,
+      "tag": "0005_restrict_public_content_to_active",
+      "breakpoints": true
     }
   ]
 }
