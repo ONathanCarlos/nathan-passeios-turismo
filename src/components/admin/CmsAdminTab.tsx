@@ -508,6 +508,7 @@ export const ModaisSection = () => {
         {/* Criar novo modal */}
         <div className="glass-card rounded-xl p-4 space-y-2 border-turquoise/40">
           <div className="text-xs font-bold text-turquoise-glow">+ Criar novo modal</div>
+          <p className="text-xs text-muted-foreground">Para editar o modal QR20, use Config → Campanha QR20.</p>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <Input className="sm:col-span-3 bg-night/70 border-turquoise/40 h-9 text-xs"
               placeholder="ID interno (ex: blackfri)"
@@ -555,7 +556,30 @@ export const ModaisSection = () => {
 };
 
 const brlQr20 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const QR20_MODAL_LANGS = ["pt", "es", "en", "fr", "it"] as const;
+type Qr20CopyField = `titulo_${typeof QR20_MODAL_LANGS[number]}` | `mensagem_${typeof QR20_MODAL_LANGS[number]}`;
+
 const Qr20Form = ({ row }: { row?: CmsModal }) => {
+  const [modalCopy, setModalCopy] = useState<Partial<Record<Qr20CopyField, string>>>({});
+  const copyValue = (field: Qr20CopyField) => modalCopy[field] ?? row?.[field] ?? "";
+  const updateCopy = (field: Qr20CopyField, value: string) => {
+    setModalCopy((previous) => ({ ...previous, [field]: value }));
+  };
+  const copyFields = (lang: typeof QR20_MODAL_LANGS[number]) => {
+    const titleField = `titulo_${lang}` as const;
+    const messageField = `mensagem_${lang}` as const;
+    const suffix = lang.toUpperCase();
+    return (
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-${titleField}`}>Título ({suffix})</Label>
+        <Input id={`${id}-${titleField}`} value={copyValue(titleField)}
+          onChange={(e) => updateCopy(titleField, e.target.value)} maxLength={100} placeholder="Usar o título padrão" />
+        <Label htmlFor={`${id}-${messageField}`}>Mensagem ({suffix})</Label>
+        <Textarea id={`${id}-${messageField}`} rows={3} value={copyValue(messageField)}
+          onChange={(e) => updateCopy(messageField, e.target.value)} maxLength={400} placeholder="Usar a mensagem padrão" />
+      </div>
+    );
+  };
   const [draft, setDraft] = useState(() => readQr20Campaign(row));
   const [inputs, setInputs] = useState<Partial<Record<Qr20Tour, string>>>(() =>
     Object.fromEntries(Object.entries(draft.tablePrices).map(([key, value]) => [key, String(value)])),
@@ -576,7 +600,10 @@ const Qr20Form = ({ row }: { row?: CmsModal }) => {
     try {
       await upsert.mutateAsync({
         key: QR20_KEY,
-        titulo_pt: "Campanha QR20",
+        ...Object.fromEntries(QR20_MODAL_LANGS.flatMap((lang) => [
+          [`titulo_${lang}`, copyValue(`titulo_${lang}`).trim() || null],
+          [`mensagem_${lang}`, copyValue(`mensagem_${lang}`).trim() || null],
+        ])),
         percentual: QR20_PERCENT,
         ativo: draft.enabled,
         codigo: null,
@@ -599,6 +626,17 @@ const Qr20Form = ({ row }: { row?: CmsModal }) => {
         Informe o preço cheio de tabela realmente praticado. O preço convencional continua sendo o dinheiro/Pix
         da aba Passeios; ele é a base do QR5 e do QR10. O QR20 não acumula com promoções, nem altera taxas ou pacotes.
       </p>
+      <fieldset className="space-y-3 rounded-lg border border-white/15 p-3" disabled={upsert.isPending}>
+        <legend className="px-1 text-xs font-semibold">Texto do modal QR20</legend>
+        {copyFields("pt")}
+        <details className="space-y-3">
+          <summary className="cursor-pointer text-xs text-turquoise-glow">Editar outros idiomas</summary>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {QR20_MODAL_LANGS.slice(1).map((lang) => <div key={lang}>{copyFields(lang)}</div>)}
+          </div>
+        </details>
+        <p className="text-xs text-muted-foreground">O desconto e as condições da campanha não mudam ao editar o texto.</p>
+      </fieldset>
       <fieldset className="space-y-2" disabled={upsert.isPending}>
         <legend className="text-xs font-semibold">Passeios participantes</legend>
         <div className="grid gap-2 sm:grid-cols-2">
