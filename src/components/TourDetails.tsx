@@ -10,7 +10,6 @@ import { TOUR_PRICES, tourPriceStatusText, formatBRL, COUPON_ELIGIBLE } from "@/
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
 import { calculateCardPrice, PAYMENT_PRICE_LABELS } from "@/lib/paymentPricing";
 import { loadQrPromoForTour, subscribeQrPromo, qrReferencePrice, discountQrFare } from "@/lib/qrPromo";
-import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { forceRefreshCms, getCmsTourPriceStatus, subscribeCmsCache } from "@/lib/cmsCache";
 import {
   CRUISE_CALENDAR_PATH,
@@ -183,7 +182,7 @@ export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embed
                         size="md"
                         variant="cards"
                       />
-                      {qr?.campaign === QR20_KEY && <p className="mt-2 text-xs text-muted-foreground">{QR20_TERMS[lang]}</p>}
+
                       {priceMeta.note && <p className="mt-3 text-xs leading-relaxed text-amber-100/80">{priceMeta.note[lang]}</p>}
                     </>
                   ) : (

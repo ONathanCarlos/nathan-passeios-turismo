@@ -12,7 +12,7 @@ import {
   hasSeenCampaign, markSeenCampaign,
   subscribeQrPromo, QrPromo,
 } from "@/lib/qrPromo";
-import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
+import { getQr20ModalCopy, QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { clearPromo } from "@/lib/promo";
 import { Lang, loadLang } from "@/lib/i18n";
 
@@ -111,17 +111,18 @@ export const QrPromoBoot = ({ lang }: Props) => {
 
   if (!promo) return null;
   const qr20 = promo.campaign === QR20_KEY;
+  const customCopy = qr20 ? getQr20ModalCopy(activeLang) : null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="bg-card border-amber-400/40 max-w-sm">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-sm overflow-y-auto bg-card border-amber-400/40">
         <DialogHeader>
-          <DialogTitle className="text-foreground flex items-center gap-2 text-xl">
-            <Sparkles className="h-6 w-6 text-amber-300" />
-            {t.title}
+          <DialogTitle className="break-words text-foreground flex items-center gap-2 text-xl">
+            <Sparkles className="h-6 w-6 shrink-0 text-amber-300" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{customCopy?.title || t.title}</span>
           </DialogTitle>
-          <DialogDescription className="leading-relaxed pt-1">
-            {t.desc}
+          <DialogDescription className="whitespace-pre-line break-words leading-relaxed pt-1">
+            {customCopy?.message || t.desc}
           </DialogDescription>
         </DialogHeader>
 

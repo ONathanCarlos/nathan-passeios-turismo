@@ -22,7 +22,6 @@ import { QrPromoBoot } from "@/components/QrPromo";
 import { SpanishLangModal } from "@/components/SpanishLangModal";
 import { CampaignPromoModal } from "@/components/CampaignPromoModal";
 import { loadQrPromo, urlHasPromoParam, subscribeQrPromo, qrPromoForTour, qrReferencePrice, discountQrFare } from "@/lib/qrPromo";
-import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { useTours, pickLang } from "@/lib/cms";
 import { TourMediaGallery } from "@/components/TourMediaGallery";
 import { CmsTourDetails } from "@/components/CmsTourDetails";
@@ -391,7 +390,7 @@ const Index = () => {
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
                           {CATALOG_COPY[lang].promotionLabel}
                         </div>
-                        {tourQr.campaign === QR20_KEY && <p className="mt-1 text-xs text-muted-foreground">{QR20_TERMS[lang]}</p>}
+
                       </div>
                     );
                   })() : (
