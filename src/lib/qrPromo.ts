@@ -14,6 +14,8 @@ export interface QrPromo {
   activatedAt: string;
   /** Quando presente, o desconto vale somente para este passeio. */
   tourKey?: string;
+  /** Referência comercial do QR20, resolvida do CMS (nunca do armazenamento local). */
+  referenceUnitPrice?: number;
 }
 
 const EVT = "nathan-qr-promo-change";
@@ -70,8 +72,9 @@ export const qrPromoForTour = <T extends QrPromo>(promo: T | null, tourKey?: str
   if (!promo) return null;
   if (promo.campaign.toLowerCase() === QR20_KEY) {
     const campaign = getQr20Campaign();
-    if (!campaign.enabled || !campaign.tourKeys.some((key) => key === tourKey?.toLowerCase())) return null;
-    return { ...promo, percent: campaign.percent };
+    const key = campaign.tourKeys.find((key) => key === tourKey?.toLowerCase());
+    if (!campaign.enabled || !key) return null;
+    return { ...promo, percent: campaign.percent, referenceUnitPrice: campaign.tablePrices[key] };
   }
   if (!promo.tourKey) return promo;
   return tourKey && promo.tourKey.toLowerCase() === tourKey.toLowerCase() ? promo : null;
@@ -165,10 +168,15 @@ export const subscribeQrPromo = (cb: () => void): (() => void) => {
 };
 
 /** Aplica o desconto QR (se ativo) sobre um valor numérico. */
+export const qrReferencePrice = (conventional: number, qr: QrPromo | null): number =>
+  qr?.campaign === QR20_KEY ? qr.referenceUnitPrice ?? conventional : conventional;
+
+export const discountQrFare = (reference: number, qr: QrPromo | null): number =>
+  qr ? reference - (reference * qr.percent) / 100 : reference;
+
 export const applyQrDiscount = (value: number, tourKey?: string): number => {
-  const q = loadQrPromoForTour(tourKey);
-  if (!q) return value;
-  return value - (value * q.percent) / 100;
+  const qr = loadQrPromoForTour(tourKey);
+  return discountQrFare(qrReferencePrice(value, qr), qr);
 };
 
 /** Bloqueio de recursos admin enquanto QR promo estiver presente */

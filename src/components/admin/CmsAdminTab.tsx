@@ -23,7 +23,7 @@ import {
   uploadMedia, deleteMedia, type CmsTour, type CmsModal,
 } from "@/lib/cms";
 
-import { isQr20Percent, QR20_KEY, QR20_TOURS, readQr20Campaign, type Qr20Tour } from "@/lib/qr20Campaign";
+import { quoteQr20, QR20_KEY, QR20_PERCENT, QR20_TOURS, readQr20Campaign, type Qr20Tour } from "@/lib/qr20Campaign";
 
 // ---------------- Sub: Help Tooltip ----------------
 const HelpTooltip = ({ children }: { children: React.ReactNode }) => (
@@ -554,24 +554,33 @@ export const ModaisSection = () => {
   );
 };
 
+const brlQr20 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const Qr20Form = ({ row }: { row?: CmsModal }) => {
   const [draft, setDraft] = useState(() => readQr20Campaign(row));
-  const [percentInput, setPercentInput] = useState(() => String(draft.percent));
+  const [inputs, setInputs] = useState<Partial<Record<Qr20Tour, string>>>(() =>
+    Object.fromEntries(Object.entries(draft.tablePrices).map(([key, value]) => [key, String(value)])),
+  );
   const id = useId();
   const upsert = useUpsertModal();
-  const percentage = Number(percentInput);
-  const valid = isQr20Percent(percentage) && (!draft.enabled || draft.tourKeys.length > 0);
+  const tours = useTours();
+  const conventional = (key: Qr20Tour) => tours.data?.find((item) => item.key === key && item.ativo)?.preco;
+  const draftQuote = (key: Qr20Tour) => quoteQr20(Number(inputs[key]), conventional(key));
+  const valid = !draft.enabled || (draft.tourKeys.length > 0 && draft.tourKeys.every((key) => !!draftQuote(key)));
 
   const save = async () => {
     if (!valid || upsert.isPending) return;
+    const tablePrices = Object.fromEntries(Object.entries(inputs)
+      .map(([key, value]) => [key, Number(value)] as const)
+      .filter(([, value]) => Number.isFinite(value) && value > 0)
+      .map(([key, value]) => [key, Math.round(value * 100) / 100]));
     try {
       await upsert.mutateAsync({
         key: QR20_KEY,
         titulo_pt: "Campanha QR20",
-        percentual: percentage,
+        percentual: QR20_PERCENT,
         ativo: draft.enabled,
         codigo: null,
-        regra: { tourKeys: draft.tourKeys },
+        regra: { tourKeys: draft.tourKeys, tablePrices },
       });
       toast.success(draft.enabled ? "Campanha QR20 ativa" : "Campanha QR20 desativada");
     } catch (e) {
@@ -582,39 +591,50 @@ const Qr20Form = ({ row }: { row?: CmsModal }) => {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={`${id}-enabled`}>Ativar campanha</Label>
+        <Label htmlFor={`${id}-enabled`}>Ativar campanha de 20%</Label>
         <Switch id={`${id}-enabled`} checked={draft.enabled} disabled={upsert.isPending}
           onCheckedChange={(enabled) => setDraft((previous) => ({ ...previous, enabled }))} />
       </div>
-      <div>
-        <Label htmlFor={`${id}-percent`}>Desconto (%)</Label>
-        <Input id={`${id}-percent`} value={percentInput} type="number" min={1} max={90} step={1}
-          onChange={(event) => setPercentInput(event.target.value)} className="mt-1 max-w-32"
-          disabled={upsert.isPending} />
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Informe o preço cheio de tabela realmente praticado. O preço convencional continua sendo o dinheiro/Pix
+        da aba Passeios; ele é a base do QR5 e do QR10. O QR20 não acumula com promoções, nem altera taxas ou pacotes.
+      </p>
       <fieldset className="space-y-2" disabled={upsert.isPending}>
         <legend className="text-xs font-semibold">Passeios participantes</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.entries(QR20_TOURS) as [Qr20Tour, string][]).map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={draft.tourKeys.includes(key)}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setDraft((previous) => ({
-                    ...previous,
-                    tourKeys: checked ? [...previous.tourKeys, key] : previous.tourKeys.filter((item) => item !== key),
-                  }));
-                }} />
-              {label}
-            </label>
-          ))}
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(Object.entries(QR20_TOURS) as [Qr20Tour, string][]).map(([key, label]) => {
+            const selected = draft.tourKeys.includes(key);
+            const standard = conventional(key);
+            const offer = draftQuote(key);
+            return (
+              <div key={key} className="space-y-2 rounded-lg border border-white/10 p-3">
+                <label className="flex items-center gap-2 text-xs font-semibold">
+                  <input type="checkbox" checked={selected}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setDraft((previous) => ({
+                        ...previous,
+                        tourKeys: checked ? [...previous.tourKeys, key] : previous.tourKeys.filter((item) => item !== key),
+                      }));
+                    }} />
+                  {label}
+                </label>
+                {selected && (
+                  <div className="space-y-1">
+                    <Label htmlFor={`${id}-${key}`} className="text-xs">Preço cheio de tabela (R$)</Label>
+                    <Input id={`${id}-${key}`} value={inputs[key] ?? ""} type="number" min="0.01" step="0.01"
+                      onChange={(event) => setInputs((previous) => ({ ...previous, [key]: event.target.value }))} />
+                    <p className="text-xs text-muted-foreground">Convencional: {standard && standard > 0 ? brlQr20.format(standard) : "não disponível"}.</p>
+                    {offer ? <p className="text-xs text-emerald-300">QR20: {brlQr20.format(offer.finalPrice)} antes das taxas.</p>
+                      : <p className="text-xs text-amber-300">Para anunciar o QR20, informe um preço de tabela válido e garanta que a tarifa com 20% fique abaixo da convencional.</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </fieldset>
-      <p className="text-xs text-muted-foreground">
-        Só vale nos passeios selecionados. Não acumula com cupons e não altera taxas nem pacotes.
-        Se divulgar 20% no cartão, mantenha 20% aqui.
-      </p>
-      {draft.enabled && !draft.tourKeys.length && <p className="text-xs text-amber-300">Selecione ao menos um passeio para ativar.</p>}
+      {draft.enabled && !valid && <p className="text-xs text-amber-300">Selecione ao menos um passeio e corrija os valores para ativar.</p>}
       <Button type="button" size="sm" onClick={() => void save()} disabled={!valid || upsert.isPending}>
         {upsert.isPending ? "Salvando…" : "Salvar campanha QR20"}
       </Button>

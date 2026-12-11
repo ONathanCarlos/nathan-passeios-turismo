@@ -12,10 +12,11 @@ import { toast } from "sonner";
 import { TourDatePicker } from "./TourDatePicker";
 import { PromoBanner } from "./PromoBanner";
 import { QrPromoBoot } from "./QrPromo";
-import { loadQrPromoForTour, subscribeQrPromo } from "@/lib/qrPromo";
+import { loadQrPromoForTour, subscribeQrPromo, qrReferencePrice, discountQrFare } from "@/lib/qrPromo";
 
 import { TourKey, getTour } from "@/lib/tours";
 import { TOUR_PRICES, formatBRL, tourPriceStatusText, COUPON_ELIGIBLE } from "@/lib/prices";
+import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { forceRefreshCms, getCachedTour, getCmsTourPriceStatus, subscribeCmsCache } from "@/lib/cmsCache";
 import {
   isExpired, isTester, isAdminMode, isWelcomeCouponEnabled, loadPromo, savePromo, markCouponUsed, normalizeCoupon, PromoData,
@@ -412,7 +413,7 @@ export const StandardForm = ({
         ...amounts, final: amounts.total,
         cashPixTotal: calculateBookingAmounts(original, embarkation.amount, false).total,
         cardTotal: calculateBookingAmounts(original, embarkation.amount, true).total,
-        meta: { value: packagePrice as number, from: false }, qrPercent: 0, qrApplied: false, baseOriginal: original,
+        meta: { value: packagePrice as number, from: false }, qrPercent: 0, qrApplied: false, baseOriginal: original, referenceUnitPrice: packagePrice as number, isQr20: false,
       };
     }
     if (!tourKey || priceStatus !== "ready" || typeof cmsPrice !== "number") return null;
@@ -426,11 +427,12 @@ export const StandardForm = ({
       : 0;
     // Crianças até 5 anos: grátis. 6–10: meia. Acima de 10: tarifa de adulto.
     // Lancha: valor fixo "a partir de" (não multiplica por pax)
-    const baseOriginal = meta.from
-      ? meta.value
-      : (paxN + adultKidsN) * meta.value + halfN * (meta.value / 2);
     const qr = loadQrPromoForTour(tourKey);
-    const original = qr ? baseOriginal - (baseOriginal * qr.percent) / 100 : baseOriginal;
+    const referenceUnitPrice = qrReferencePrice(meta.value, qr);
+    const baseOriginal = meta.from
+      ? referenceUnitPrice
+      : (paxN + adultKidsN) * referenceUnitPrice + halfN * (referenceUnitPrice / 2);
+    const original = discountQrFare(baseOriginal, qr);
     const fixedDiscount = effectiveCoupon && "fixedAmount" in effectiveCoupon ? effectiveCoupon.fixedAmount : null;
     // O desconto fixo é por passagem: inteira recebe o valor nominal,
     // meia recebe metade e crianças gratuitas não recebem desconto.
@@ -445,7 +447,7 @@ export const StandardForm = ({
       ? Math.min(original, fixedCouponDiscount)
       : effectiveCoupon && "percent" in effectiveCoupon ? (original * (effectiveCoupon.percent ?? 0)) / 100 : 0;
     const fareFinal = Math.max(0, roundMoney(original - discount));
-    const unitPriceBeforeCoupon = qr ? meta.value - (meta.value * qr.percent) / 100 : meta.value;
+    const unitPriceBeforeCoupon = discountQrFare(referenceUnitPrice, qr);
     const unitPriceCashPix = fixedDiscount != null
       ? Math.max(0, roundMoney(unitPriceBeforeCoupon - fixedDiscount))
       : unitPriceBeforeCoupon - (unitPriceBeforeCoupon * (effectiveCoupon && "percent" in effectiveCoupon ? (effectiveCoupon.percent ?? 0) : 0)) / 100;
@@ -478,7 +480,7 @@ export const StandardForm = ({
       localEmbarkationFee: regionalFees.embarkationFee,
       jardineiraFee: regionalFees.jardineiraFee,
       regionalFeePassengerCount: regionalFees.passengerCount,
-      meta, qrPercent: qr?.percent ?? 0, qrApplied: !!qr, baseOriginal,
+      meta, qrPercent: qr?.percent ?? 0, qrApplied: !!qr, baseOriginal, referenceUnitPrice, isQr20: qr?.campaign === QR20_KEY,
     };
   }, [tourKey, pax, hasKids, ages, kidsN, adultsOnly, effectiveCoupon, isPackage, packagePrice, packageTourKeys, cruiseFeePerPerson, priceStatus, cmsPrice, date, payment, qrPromoVersion]);
 
@@ -646,7 +648,7 @@ export const StandardForm = ({
 
     for (const item of priceLines) {
       if (item.kind === "coupon") rows.push({ label: "Cupom", value: item.fixedAmount != null ? `${item.code} (-${formatBRL(priceInfo.discount)})` : `${item.code} (-${item.percent}%)` });
-      if (item.kind === "qr") rows.push({ label: "Desconto QR Code", value: `-${item.percent}%` });
+      if (item.kind === "qr") rows.push({ label: "Desconto QR Code", value: priceInfo?.isQr20 ? QR20_TERMS[lang] : `-${item.percent}%` });
       if (item.kind === "fare" && itemizeFare) rows.push({ label: isCardPayment(payment) ? PAYMENT_PRICE_LABELS[lang].tourFareCard : PAYMENT_PRICE_LABELS[lang].tourFareCashPix, value: formatBRL(item.amount) });
       if (item.kind === "embarkation") {
         rows.push({
@@ -710,7 +712,7 @@ export const StandardForm = ({
       lines.push("💰 VALORES DA RESERVA");
       for (const item of priceLines) {
         if (item.kind === "coupon") lines.push(item.fixedAmount != null ? `Cupom aplicado: ${item.code} (−${formatBRL(Math.min(priceInfo.original, item.fixedAmount))})` : `Cupom aplicado: ${item.code} (−${item.percent}%)`);
-        if (item.kind === "qr") lines.push(`Desconto QR Code: −${item.percent}%`);
+        if (item.kind === "qr") lines.push(priceInfo.isQr20 ? `Desconto QR20: 20% sobre a tarifa cheia (${formatBRL(priceInfo.referenceUnitPrice)}), sem acúmulo.` : `Desconto QR Code: −${item.percent}%`);
         if (item.kind === "fare" && itemizeFare) lines.push(`Passeio (${isCardPayment(payment) ? "no cartão" : "dinheiro/Pix"}, após descontos): ${formatBRL(item.amount)}`);
         if (item.kind === "embarkation") {
           lines.push(`Taxa de embarque (${item.passengers} pessoa(s) × ${formatBRL(priceInfo.embarkationFeePerPerson)}): ${formatBRL(item.amount)}`);
@@ -743,7 +745,7 @@ export const StandardForm = ({
       data_viagem: date ? localDateKey(date) : null,
       passageiros: parseInt(pax) || null,
       cupom_aplicado: effectiveCoupon?.code ?? null,
-      valor_original: priceInfo?.original ?? null,
+      valor_original: priceInfo?.isQr20 ? priceInfo.baseOriginal : priceInfo?.original ?? null,
       valor_com_desconto: priceInfo ? priceInfo.final : null,
     };
     const termsFingerprint = JSON.stringify({ reservationData, termsTourKeys, packageKey, lang, version: BOOKING_TERMS_VERSION });
@@ -961,11 +963,11 @@ export const StandardForm = ({
                   <>
                     {(effectiveCoupon || priceInfo.qrApplied) && (
                       <div className="mb-1 text-xs text-muted-foreground">
-                        {formatBRL(priceInfo.qrApplied ? priceInfo.meta.value : priceInfo.unitPriceBeforeCoupon)}
+                        {formatBRL(priceInfo.qrApplied ? priceInfo.referenceUnitPrice : priceInfo.unitPriceBeforeCoupon)}
                       </div>
                     )}
                     {effectiveCoupon && <div className="mt-1 text-[11px] text-emerald-300 font-semibold">{effectiveCoupon.code} · {"fixedAmount" in effectiveCoupon ? `-${formatBRL(priceInfo.discount)}` : `-${effectiveCoupon.percent ?? 0}%`}</div>}
-                    {priceInfo.qrApplied && <div className="mt-1 text-[11px] text-emerald-300 font-semibold">-{priceInfo.qrPercent}% via QR Code</div>}
+                    {priceInfo.qrApplied && <div className="mt-1 text-[11px] text-emerald-300 font-semibold">{priceInfo.isQr20 ? QR20_TERMS[lang] : `-${priceInfo.qrPercent}% via QR Code`}</div>}
                   </>
                 ) : (
                   <div className="text-sm text-muted-foreground">{tourKey ? tourPriceStatusText(priceStatus, lang) : ""}</div>

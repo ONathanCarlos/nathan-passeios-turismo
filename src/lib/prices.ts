@@ -57,13 +57,13 @@ const PRICE_STATUS_TEXT: Record<Lang, Record<CmsTourPriceStatus, string>> = {
 export const tourPriceStatusText = (status: CmsTourPriceStatus, lang: Lang) =>
   PRICE_STATUS_TEXT[lang][status];
 
-import { loadQrPromoForTour } from "./qrPromo";
+import { discountQrFare, loadQrPromoForTour, qrReferencePrice } from "./qrPromo";
 
 export const tourPriceLabel = (key: TourKey, lang: Lang): string => {
   const p = TOUR_PRICES[key];
   const qr = loadQrPromoForTour(key);
   if (qr) {
-    const discounted = p.value - (p.value * qr.percent) / 100;
+    const discounted = discountQrFare(qrReferencePrice(p.value, qr), qr);
     return p.from ? `${FROM[lang]} ${formatBRL(discounted)}` : formatBRL(discounted);
   }
   return p.from ? `${FROM[lang]} ${formatBRL(p.value)}` : formatBRL(p.value);
