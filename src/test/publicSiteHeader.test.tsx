@@ -23,9 +23,10 @@ describe("cabeçalho público", () => {
     expect(packages.some((link) => link.getAttribute("href") === "/pacotes")).toBe(true);
     expect(about.some((link) => link.getAttribute("href") === "/sobre-nos")).toBe(true);
 
-    const instagram = screen.getByRole("link", { name: "Instagram @onixbuziosoficial" });
+    const instagram = screen.getByRole("link", { name: "Instagram oficial @onixbuziosoficial" });
     expect(instagram).toHaveAttribute("href", "https://www.instagram.com/onixbuziosoficial/");
     expect(instagram).toHaveAttribute("rel", "noopener noreferrer");
+    expect(instagram).toHaveTextContent("Instagram oficial");
 
     const contactLinks = screen.getAllByRole("link", { name: /Fale pelo WhatsApp/ });
     expect(contactLinks.some((link) => link.getAttribute("href")?.startsWith("https://wa.me/5522998216796?text="))).toBe(true);
