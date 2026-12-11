@@ -3,6 +3,15 @@ import { render, screen } from "@testing-library/react";
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
 
 describe("exibição de preços por modalidade", () => {
+  it("mostra o valor integral de R$ 148,80 no card Pix sem forçar uma linha", () => {
+    render(<PaymentPriceDisplay cashPixPrice={148.8} lang="pt" variant="cards" />);
+    const pix = screen.getByText(/148,80/);
+    expect(pix).toHaveTextContent(/R\$\s*148,80/);
+    expect(pix).toHaveClass("[overflow-wrap:anywhere]");
+    expect(pix).not.toHaveClass("whitespace-nowrap");
+    expect(pix.parentElement).toHaveClass("[container-type:inline-size]");
+  });
+
   it("mostra os dois preços e identifica as modalidades sem exibir percentuais", () => {
     render(<PaymentPriceDisplay cashPixPrice={100} lang="pt" />);
 
