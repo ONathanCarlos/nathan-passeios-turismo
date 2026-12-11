@@ -1,3 +1,4 @@
+import { normalizeBookingEmail } from "./bookingNotificationConfig.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { buildCompactVoucherMessage } from "./voucherMessage.ts";
@@ -170,7 +171,7 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
         p_proof_hash: await makeProofHash(proof),
         p_nome: nome,
         p_telefone: telefone,
-        p_email: str(body.email, 200) || null,
+        p_email: normalizeBookingEmail(body.email),
         p_destino: destino,
         p_data_viagem: date,
         p_passageiros: passengers,

@@ -1,3 +1,4 @@
+import { bookingPushConfig, normalizeChromePushEndpoint } from "../_shared/bookingNotificationConfig.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -91,6 +92,32 @@ Deno.serve(async (req) => {
 
     const limit = Math.max(1, Math.min(1000, Number(body?.limit) || 100));
 
+    if (action === "notification_push_config") {
+      const settings = bookingPushConfig();
+      return json({ ok: true, ...(settings ? { publicKey: settings.publicKey } : {}) });
+    }
+
+    if (action === "notification_push_subscribe") {
+      if (!bookingPushConfig()) return json({ ok: false, error: "push_unavailable" }, 503);
+      const input = body?.subscription;
+      const endpoint = normalizeChromePushEndpoint(input?.endpoint);
+      const p256dh = input?.keys?.p256dh;
+      const auth = input?.keys?.auth;
+      if (!endpoint || typeof p256dh !== "string" || !/^B[A-Za-z0-9_-]{86}$/.test(p256dh)
+        || typeof auth !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(auth)) {
+        return json({ ok: false, error: "invalid_subscription" }, 400);
+      }
+      const { error } = await supabase.from("booking_push_subscriptions").upsert({ endpoint, p256dh, auth }, { onConflict: "endpoint" });
+      return error ? json({ ok: false, error: "push_write_failed" }, 500) : json({ ok: true });
+    }
+
+    if (action === "notification_push_unsubscribe") {
+      const endpoint = normalizeChromePushEndpoint(body?.endpoint);
+      if (!endpoint) return json({ ok: false, error: "invalid_subscription" }, 400);
+      const { error } = await supabase.from("booking_push_subscriptions").delete().eq("endpoint", endpoint);
+      return error ? json({ ok: false, error: "push_write_failed" }, 500) : json({ ok: true });
+    }
+
     // -------------------- LEITURAS (PII) --------------------
     if (action === "list_leads") {
       const { data } = await supabase
@@ -147,6 +174,13 @@ Deno.serve(async (req) => {
           issuanceByReservation.set(issue.reserva_id, issue);
         });
       }
+      const [{ data: deliveries }, { data: confirmations }] = await Promise.all([
+        supabase.from("booking_delivery_jobs").select("reservation_id,kind,state")
+          .in("reservation_id", reservationIds).in("kind", ["receipt", "confirmation"]),
+        supabase.from("reservas").select("id,confirmed_at").in("id", reservationIds).not("confirmed_at", "is", null),
+      ]);
+      const confirmedAt = new Map((confirmations ?? []).map(row => [row.id, row.confirmed_at]));
+      const deliveryState = new Map((deliveries ?? []).map((delivery) => [delivery.reservation_id + ":" + delivery.kind, delivery.state]));
       return json({ ok: true, rows: rows.map((row: { id: string }) => {
         const issue = issuanceByReservation.get(row.id);
         return {
@@ -154,6 +188,9 @@ Deno.serve(async (req) => {
           codigo_reserva: issue?.codigo_reserva ?? null,
           voucher_items: issue ? itemsByIssuance.get(issue.id) || [] : [],
           terms_acceptance: acceptanceByReservation.get(row.id) ?? null,
+          confirmed_at: confirmedAt.get(row.id) ?? null,
+          receipt_status: deliveryState.get(row.id + ":receipt") ?? null,
+          confirmation_email_status: deliveryState.get(row.id + ":confirmation") ?? null,
         };
       }) });
     }
@@ -218,10 +255,19 @@ Deno.serve(async (req) => {
     // -------------------- RESERVAS (admin) --------------------
     if (action === "update_reserva_status") {
       const id = typeof body?.id === "string" ? body.id : "";
-      const status = body?.status === "concluida" ? "concluida" : "pendente";
-      if (!id) return json({ ok: false, error: "invalid_input" }, 400);
-      const { error } = await supabase.from("reservas").update({ status }).eq("id", id);
-      if (error) return json({ ok: false, error: "db_error" }, 500);
+      const status = body?.status;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+        || (status !== "pendente" && status !== "concluida")) {
+        return json({ ok: false, error: "invalid_input" }, 400);
+      }
+      const { error } = await supabase.from("reservas").update({
+        status,
+        confirmed_at: status === "concluida" ? new Date().toISOString() : null,
+      }).eq("id", id).neq("status", status);
+      if (error?.code === "PGRST204" || error?.code === "42703") {
+        const { error: legacyError } = await supabase.from("reservas").update({ status }).eq("id", id);
+        if (legacyError) return json({ ok: false, error: "db_error" }, 500);
+      } else if (error) return json({ ok: false, error: "db_error" }, 500);
       return json({ ok: true });
     }
 

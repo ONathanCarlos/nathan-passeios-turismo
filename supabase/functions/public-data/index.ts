@@ -1,3 +1,4 @@
+import { bookingEmailEnabled, normalizeBookingEmail } from "../_shared/bookingNotificationConfig.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleVoucherAction, VOUCHER_ACTIONS } from "../_shared/vouchers.ts";
@@ -40,6 +41,8 @@ Deno.serve(async (req) => {
     if (typeof action === "string" && VOUCHER_ACTIONS.has(action)) {
       return await handleVoucherAction(action, body as Record<string, unknown>, supabase);
     }
+
+    if (action === "booking_notification_config") return json({ ok: true, email: bookingEmailEnabled() });
 
     // -------------------- LEADS --------------------
     if (action === "create_lead") {
@@ -160,7 +163,7 @@ Deno.serve(async (req) => {
         .insert({
           nome,
           telefone,
-          email: str(body?.email, 200) || null,
+          email: normalizeBookingEmail(body?.email),
           destino,
           data_viagem: dataViagem,
           passageiros: Number.isFinite(Number(body?.passageiros)) ? Number(body?.passageiros) : null,
