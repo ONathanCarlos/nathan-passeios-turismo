@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { BrowserRouter } from "react-router-dom";
 import { QrPromoBoot } from "@/components/QrPromo";
 
 describe("tour QR promotion modal", () => {
@@ -15,7 +16,7 @@ describe("tour QR promotion modal", () => {
   });
 
   it("shows the promotional modal and stores the percent scoped to the tour from the direct link", async () => {
-    render(<QrPromoBoot lang="pt" />);
+    render(<BrowserRouter><QrPromoBoot lang="pt" /></BrowserRouter>);
 
     expect(await screen.findByText("10% OFF")).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("nathan_qr_promo_v1") || "null")).toMatchObject({

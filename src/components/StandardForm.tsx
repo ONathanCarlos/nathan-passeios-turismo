@@ -273,13 +273,13 @@ export const StandardForm = ({
   }, [output]);
 
   // Cupom efetivo (especial sobrescreve padrão)
-  const effectiveCoupon = useMemo(() => appliedAdmin
+  const effectiveCoupon = useMemo(() => !couponsAllowed ? null : appliedAdmin
     ? { code: appliedAdmin.code, fixedAmount: appliedAdmin.fixedAmount }
     : appliedSpecial
     ? { code: appliedSpecial.code, percent: appliedSpecial.percent }
     : appliedCoupon
     ? { code: appliedCoupon.cupom, percent: appliedCoupon.percentualDesconto }
-    : null, [appliedAdmin, appliedSpecial, appliedCoupon]);
+    : null, [couponsAllowed, appliedAdmin, appliedSpecial, appliedCoupon]);
   const kidsN = Math.min(8, Math.max(0, parseInt(kidsCount) || 0));
 
   // Autopreenchimento: nome, whatsapp, email do mini cadastro

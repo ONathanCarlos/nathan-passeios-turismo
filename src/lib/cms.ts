@@ -76,6 +76,7 @@ export type CmsModal = {
   percentual: number;
   codigo: string | null;
   cor_borda: string | null;
+  regra?: import("@/integrations/supabase/types").Json;
   ativo: boolean;
 };
 

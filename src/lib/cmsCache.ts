@@ -41,6 +41,7 @@ const tours: Partial<Record<TourKey, TourCache>> = {};
 const config: Record<string, string> = {};
 const modais: Record<string, ModalCache> = {};
 let configReady = false;
+let modaisReady = false;
 export type CmsTourPriceStatus = "loading" | "ready" | "error" | "unavailable";
 let toursStatus: "loading" | "ready" | "error" = "loading";
 const listeners = new Set<() => void>();
@@ -62,6 +63,7 @@ export const getCmsTourPriceStatus = (key: TourKey): CmsTourPriceStatus => {
 };
 export const getCachedConfig = (chave: string): string | undefined => config[chave];
 export const isCmsConfigReady = (): boolean => configReady;
+export const isCmsModaisReady = (): boolean => modaisReady;
 export const getCachedModal = (key: string): ModalCache | undefined => modais[key];
 export const getAllCachedModais = (): ModalCache[] => Object.values(modais);
 
@@ -110,6 +112,7 @@ async function refreshModais() {
       ativo: !!r.ativo,
     };
   }
+  modaisReady = true;
   emit();
 }
 

@@ -55,7 +55,7 @@ vi.mock("@/lib/qrPromo", () => ({
   subscribeQrPromo: () => () => undefined,
   urlIsExactRoot: () => false,
 }));
-vi.mock("@/lib/cmsCache", () => ({ subscribeCmsCache: () => () => undefined }));
+vi.mock("@/lib/cmsCache", () => ({ getCachedModal: () => undefined, isCmsModaisReady: () => true, subscribeCmsCache: () => () => undefined }));
 vi.mock("@/lib/db", () => ({ syncLead: mocks.syncLead, syncWelcomeCoupon: mocks.syncWelcomeCoupon }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, info: mocks.toastInfo } }));
 vi.mock("@/components/ui/dialog", async () => {

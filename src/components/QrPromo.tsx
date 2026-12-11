@@ -2,6 +2,7 @@
 // Modal de boas-vindas para promo via QR Code (multilíngue)
 // ============================================================
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
@@ -11,6 +12,7 @@ import {
   hasSeenCampaign, markSeenCampaign,
   subscribeQrPromo, QrPromo,
 } from "@/lib/qrPromo";
+import { QR20_KEY } from "@/lib/qr20Campaign";
 import { clearPromo } from "@/lib/promo";
 import { Lang, loadLang } from "@/lib/i18n";
 
@@ -62,47 +64,61 @@ const T: Record<Lang, {
   },
 };
 
+const SELECTED_TOURS: Record<Lang, string> = {
+  pt: "Aplicado automaticamente nos passeios participantes. Não cumulativo com cupons.",
+  es: "Se aplica automáticamente a las excursiones participantes. No acumulable con cupones.",
+  en: "Automatically applied to participating tours. Cannot be combined with coupons.",
+  fr: "Appliquée automatiquement aux excursions participantes. Non cumulable avec les coupons.",
+  it: "Applicato automaticamente alle escursioni aderenti. Non cumulabile con i coupon.",
+};
+
 export const QrPromoBoot = ({ lang }: Props) => {
+  const { pathname, search } = useLocation();
   const [promo, setPromo] = useState<QrPromo | null>(() => loadQrPromo());
   const [open, setOpen] = useState(false);
   const activeLang: Lang = lang || loadLang();
   const t = T[activeLang];
 
-    useEffect(() => {
+  useEffect(() => {
     const parsed = parseQrFromUrl();
-
-    // QR válido acessado em outra rota: redireciona para a Home,
-    // preservando a query string e o hash originais.
-    if (parsed && !parsed.tourKey && window.location.pathname !== "/") {
-      window.location.replace(
-        `/${window.location.search}${window.location.hash}`
-      );
-      return;
-    }
-
-    if (parsed) {
-      const next: QrPromo = {
-        percent: parsed.percent,
-        campaign: parsed.campaign,
-        activatedAt: new Date().toISOString(),
-        ...(parsed.tourKey ? { tourKey: parsed.tourKey } : {}),
-      };
-
-      saveQrPromo(next);
-      clearPromo();
-      setPromo(next);
-
-      if (!hasSeenCampaign(parsed.campaign)) {
+    const qr20 = parsed?.campaign === QR20_KEY;
+    const reveal = (campaign: string) => {
+      if (!hasSeenCampaign(campaign)) {
+        markSeenCampaign(campaign);
         setOpen(true);
-        markSeenCampaign(parsed.campaign);
+      }
+    };
+
+    // O guard do App converte os atalhos antigos em URLs canônicas.
+    if (parsed && (qr20 || parsed.tourKey || window.location.pathname === "/")) {
+      saveQrPromo({ ...parsed, activatedAt: new Date().toISOString() });
+      if (!qr20) {
+        clearPromo();
+        reveal(parsed.campaign);
       }
     }
 
-    // Não limpar o desconto ao navegar para URLs sem ?promo=.
-    return subscribeQrPromo(() => setPromo(loadQrPromo()));
-  }, []);
+    let hadQr20 = false;
+    const sync = () => {
+      const current = loadQrPromo();
+      setPromo(current);
+      const enteredActiveQr20 = qr20 && current?.campaign === QR20_KEY;
+      if (enteredActiveQr20 && !hadQr20) {
+        hadQr20 = true;
+        clearPromo();
+        reveal(QR20_KEY);
+      } else if (!enteredActiveQr20) {
+        if (hadQr20) setOpen(false);
+        hadQr20 = false;
+      }
+    };
+    sync();
+
+    return subscribeQrPromo(sync);
+  }, [pathname, search]);
 
   if (!promo) return null;
+  const qr20 = promo.campaign === QR20_KEY;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -126,13 +142,13 @@ export const QrPromoBoot = ({ lang }: Props) => {
               {promo.percent}% OFF
             </div>
             <div className="text-xs text-emerald-300 font-semibold mt-1">
-              {t.applied}
+              {qr20 ? SELECTED_TOURS[activeLang] : t.applied}
             </div>
           </div>
 
-          <p className="text-xs text-foreground/85 text-center leading-relaxed">
+          {!qr20 && <p className="text-xs text-foreground/85 text-center leading-relaxed">
             {t.reward(promo.percent)}
-          </p>
+          </p>}
 
           <button
             type="button"
@@ -144,6 +160,7 @@ export const QrPromoBoot = ({ lang }: Props) => {
                 }
               } catch { /* local storage may be unavailable */ }
               setOpen(false);
+              if (qr20) return;
               setTimeout(() => {
                 try {
                   window.location.reload();

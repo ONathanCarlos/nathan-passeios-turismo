@@ -2,7 +2,7 @@
 // CMS Admin Tab — gerencia tours, modais, configuração global
 // e upload de mídia direto no Supabase. Tudo persiste após salvar.
 // ============================================================
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,8 @@ import {
   useUpsertConfig,
   uploadMedia, deleteMedia, type CmsTour, type CmsModal,
 } from "@/lib/cms";
+
+import { isQr20Percent, QR20_KEY, QR20_TOURS, readQr20Campaign, type Qr20Tour } from "@/lib/qr20Campaign";
 
 // ---------------- Sub: Help Tooltip ----------------
 const HelpTooltip = ({ children }: { children: React.ReactNode }) => (
@@ -524,7 +526,7 @@ export const ModaisSection = () => {
             placeholder="Mensagem PT"
             value={nv.mensagem_pt} onChange={(e) => setNv({ ...nv, mensagem_pt: e.target.value })} />
           <Button size="sm" className="bg-turquoise text-night hover:bg-turquoise/80"
-            disabled={!nv.key.trim() || !nv.titulo_pt.trim()}
+            disabled={!nv.key.trim() || nv.key === QR20_KEY || !nv.titulo_pt.trim()}
             onClick={async () => {
               try {
                 await upsert.mutateAsync({
@@ -543,7 +545,7 @@ export const ModaisSection = () => {
           </Button>
         </div>
 
-        {modais.data?.map((m) => <ModalRow key={m.id} m={m} />)}
+        {modais.data?.filter((m) => m.key !== QR20_KEY).map((m) => <ModalRow key={m.id} m={m} />)}
         {modais.data?.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-4">Nenhum modal cadastrado.</p>
         )}
@@ -552,11 +554,96 @@ export const ModaisSection = () => {
   );
 };
 
+const Qr20Form = ({ row }: { row?: CmsModal }) => {
+  const [draft, setDraft] = useState(() => readQr20Campaign(row));
+  const [percentInput, setPercentInput] = useState(() => String(draft.percent));
+  const id = useId();
+  const upsert = useUpsertModal();
+  const percentage = Number(percentInput);
+  const valid = isQr20Percent(percentage) && (!draft.enabled || draft.tourKeys.length > 0);
+
+  const save = async () => {
+    if (!valid || upsert.isPending) return;
+    try {
+      await upsert.mutateAsync({
+        key: QR20_KEY,
+        titulo_pt: "Campanha QR20",
+        percentual: percentage,
+        ativo: draft.enabled,
+        codigo: null,
+        regra: { tourKeys: draft.tourKeys },
+      });
+      toast.success(draft.enabled ? "Campanha QR20 ativa" : "Campanha QR20 desativada");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a campanha QR20.");
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor={`${id}-enabled`}>Ativar campanha</Label>
+        <Switch id={`${id}-enabled`} checked={draft.enabled} disabled={upsert.isPending}
+          onCheckedChange={(enabled) => setDraft((previous) => ({ ...previous, enabled }))} />
+      </div>
+      <div>
+        <Label htmlFor={`${id}-percent`}>Desconto (%)</Label>
+        <Input id={`${id}-percent`} value={percentInput} type="number" min={1} max={90} step={1}
+          onChange={(event) => setPercentInput(event.target.value)} className="mt-1 max-w-32"
+          disabled={upsert.isPending} />
+      </div>
+      <fieldset className="space-y-2" disabled={upsert.isPending}>
+        <legend className="text-xs font-semibold">Passeios participantes</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(Object.entries(QR20_TOURS) as [Qr20Tour, string][]).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={draft.tourKeys.includes(key)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setDraft((previous) => ({
+                    ...previous,
+                    tourKeys: checked ? [...previous.tourKeys, key] : previous.tourKeys.filter((item) => item !== key),
+                  }));
+                }} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-xs text-muted-foreground">
+        Só vale nos passeios selecionados. Não acumula com cupons e não altera taxas nem pacotes.
+        Se divulgar 20% no cartão, mantenha 20% aqui.
+      </p>
+      {draft.enabled && !draft.tourKeys.length && <p className="text-xs text-amber-300">Selecione ao menos um passeio para ativar.</p>}
+      <Button type="button" size="sm" onClick={() => void save()} disabled={!valid || upsert.isPending}>
+        {upsert.isPending ? "Salvando…" : "Salvar campanha QR20"}
+      </Button>
+    </div>
+  );
+};
+
+const Qr20Section = () => {
+  const modais = useModais();
+  const row = modais.data?.find((item) => item.key === QR20_KEY);
+  return (
+    <section className="glass-card rounded-xl border border-amber-400/30 bg-amber-400/5 p-4 space-y-3" aria-label="Campanha QR20">
+      <div>
+        <h3 className="text-sm font-bold text-amber-300">Campanha QR20</h3>
+        <p className="mt-1 text-xs text-muted-foreground">Link para o cartão: <code className="break-all">https://onixturismobuzios.com.br/qr20</code></p>
+      </div>
+      {modais.isPending ? <p className="text-xs">Carregando campanha…</p>
+        : modais.isError ? <p className="text-xs text-amber-300">Não foi possível carregar a campanha.</p>
+        : <Qr20Form row={row} key={JSON.stringify(row ?? null)} />}
+    </section>
+  );
+};
+
 export const ConfigSection = () => {
   const cfg = useConfig();
   const upsertCfg = useUpsertConfig();
   return (
     <div className="space-y-3">
+      <Qr20Section />
       <div className="glass-card rounded-xl border border-turquoise/25 bg-turquoise/5 p-4 space-y-3">
         <div>
           <h3 className="text-sm font-bold text-turquoise-glow">Cupom de boas-vindas</h3>
