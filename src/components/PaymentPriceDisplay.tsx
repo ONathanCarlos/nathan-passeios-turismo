@@ -22,20 +22,20 @@ export const PaymentPriceDisplay = ({ cashPixPrice, lang, from = false, size = "
   const labelSize = size === "sm" ? "text-[10px]" : "text-xs";
 
   if (variant === "cards") {
-    const cardCashSize = from ? "text-sm sm:text-base" : size === "lg" ? "text-3xl" : size === "md" ? "text-3xl" : "text-[24px] sm:text-[27px]";
-    const cardPriceSize = from ? "text-sm sm:text-base" : size === "lg" ? "text-2xl" : size === "md" ? "text-2xl" : "text-xl sm:text-2xl";
+    const cardCashSize = from ? "text-sm sm:text-base" : size === "sm" ? "text-[clamp(0.75rem,13cqi,1.6875rem)]" : "text-[clamp(0.75rem,13cqi,1.875rem)]";
+    const cardPriceSize = from ? "text-sm sm:text-base" : "text-[clamp(0.75rem,13cqi,1.5rem)]";
 
     return (
       <div className={`grid grid-cols-2 gap-2 ${className}`} data-testid="payment-price-display" data-variant="cards">
-        <div className="min-w-0 rounded-xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/15 to-teal-950/45 p-2.5 sm:p-3">
+        <div className="min-w-0 [container-type:inline-size] rounded-xl border border-emerald-400/35 bg-gradient-to-br from-emerald-500/15 to-teal-950/45 p-2.5 sm:p-3">
           <span className={`block min-h-9 leading-tight font-semibold text-foreground/85 ${labelSize}`}>{labels.cashPix}</span>
-          <p className={`mt-1 leading-tight font-extrabold tracking-tight text-turquoise-glow ${cardCashSize} ${from ? "break-words" : "whitespace-nowrap"}`}>
+          <p className={`mt-1 leading-tight font-extrabold tracking-tight text-turquoise-glow ${cardCashSize} [overflow-wrap:anywhere]`}>
             {cashPrice}
           </p>
         </div>
-        <div className="min-w-0 rounded-xl border border-blue-400/30 bg-gradient-to-br from-blue-500/10 to-slate-950/55 p-2.5 sm:p-3">
+        <div className="min-w-0 [container-type:inline-size] rounded-xl border border-blue-400/30 bg-gradient-to-br from-blue-500/10 to-slate-950/55 p-2.5 sm:p-3">
           <span className={`block min-h-9 leading-tight font-semibold text-foreground/75 ${labelSize}`}>{labels.card}</span>
-          <p className={`mt-1 leading-tight font-bold tracking-tight ${cardPriceSize} ${from ? "break-words" : "whitespace-nowrap"}`} style={{ color: "#94bce9" }}>
+          <p className={`mt-1 leading-tight font-bold tracking-tight ${cardPriceSize} [overflow-wrap:anywhere]`} style={{ color: "#94bce9" }}>
             {cardPrice}
           </p>
         </div>
