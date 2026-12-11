@@ -22,9 +22,9 @@ const SobreNos = lazy(() => import("./pages/SobreNos.tsx"));
 import NotFound from "./pages/NotFound.tsx";
 import { ScrollToTopFab } from "@/components/ScrollToTopFab";
 import { GlobalFloatingActions } from "@/components/GlobalFloatingActions";
-import { bootCmsCache, subscribeCmsCache } from "@/lib/cmsCache";
+import { bootCmsCache, forceRefreshCms, subscribeCmsCache } from "@/lib/cmsCache";
 import { initAdminAuth } from "@/lib/adminAuth";
-import { parseQrFromUrl } from "@/lib/qrPromo";
+import { isQr20Remembered, parseQrFromUrl } from "@/lib/qrPromo";
 
 const queryClient = new QueryClient();
 
@@ -37,10 +37,29 @@ const QrPromoRouteGuard = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    // An inactive row can stop being visible under the public modal read policy.
+    const refreshCampaign = () => {
+      if (document.visibilityState === "visible" && isQr20Remembered()) void forceRefreshCms.modais();
+    };
+    window.addEventListener("focus", refreshCampaign);
+    const timer = window.setInterval(refreshCampaign, 60_000);
+    return () => {
+      window.removeEventListener("focus", refreshCampaign);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     const parsed = parseQrFromUrl();
     const validPromo = !!parsed;
 
-    if (validPromo && !parsed?.tourKey && location.pathname !== "/") {
+    if (parsed?.campaign === "qr20" && location.pathname !== "/qr20") {
+      const search = new URLSearchParams(location.search);
+      search.delete("promo");
+      search.delete("qr");
+      const query = search.toString();
+      navigate({ pathname: "/qr20", search: query ? `?${query}` : "", hash: location.hash }, { replace: true });
+    } else if (validPromo && !parsed?.tourKey && location.pathname !== "/" && parsed?.campaign !== "qr20") {
       const search = `?promo=${parsed!.campaign}`;
       navigate(
         {
@@ -86,6 +105,7 @@ const App = () => (
           <Suspense fallback={null}>
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/qr20" element={<Home />} />
               <Route path="/qr:percent" element={<Home />} />
               <Route path="/passeios" element={<Index />} />
               <Route path="/passeios/:tourKey" element={<Index />} />

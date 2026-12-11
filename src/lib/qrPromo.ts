@@ -2,6 +2,9 @@
 // Sistema de promoção via QR Code (?promo=qrN)
 // Detecta parâmetro, salva no localStorage, expõe helpers.
 // ============================================================
+import { isCmsModaisReady, subscribeCmsCache } from "./cmsCache";
+import { getQr20Campaign, QR20_KEY } from "./qr20Campaign";
+
 const QR_KEY = "nathan_qr_promo_v1";
 const QR_SEEN_KEY = "nathan_qr_seen_v1";
 
@@ -44,10 +47,10 @@ export const parseQrFromUrl = (): { percent: number; campaign: string; tourKey?:
   const params = new URLSearchParams(window.location.search);
   const tourPromo = parseTourQrPath(window.location.pathname);
   if (tourPromo) return tourPromo;
-  const pathMatch = /^\/qr(\d{1,2})$/i.exec(window.location.pathname);
+  const pathMatch = /^\/qr(\d{1,2})\/?$/i.exec(window.location.pathname);
   const raw = params.get("promo") ?? params.get("qr") ?? pathMatch?.[1] ?? null;
   if (!raw) return null;
-  const m = pathMatch ? pathMatch : /^qr?(\d{1,2})$/i.exec(raw.trim());
+  const m = pathMatch ? pathMatch : /^(?:qr)?(\d{1,2})$/i.exec(raw.trim());
   if (!m) return null;
   const pct = parseInt(m[1], 10);
   if (!pct || pct < 1 || pct > 90) return null;
@@ -58,13 +61,18 @@ export const urlHasPromoParam = (): boolean => {
   if (typeof window === "undefined") return false;
   const params = new URLSearchParams(window.location.search);
   return params.has("promo") || params.has("qr")
-    || /^\/qr\d{1,2}$/i.test(window.location.pathname)
+    || /^\/qr\d{1,2}\/?$/i.test(window.location.pathname)
     || !!parseTourQrPath(window.location.pathname);
 };
 
 /** QR antigo sem passeio é global; um QR novo só corresponde ao passeio explícito. */
 export const qrPromoForTour = <T extends QrPromo>(promo: T | null, tourKey?: string): T | null => {
   if (!promo) return null;
+  if (promo.campaign.toLowerCase() === QR20_KEY) {
+    const campaign = getQr20Campaign();
+    if (!campaign.enabled || !campaign.tourKeys.some((key) => key === tourKey?.toLowerCase())) return null;
+    return { ...promo, percent: campaign.percent };
+  }
   if (!promo.tourKey) return promo;
   return tourKey && promo.tourKey.toLowerCase() === tourKey.toLowerCase() ? promo : null;
 };
@@ -84,7 +92,11 @@ export const loadQrPromo = (): QrPromo | null => {
     const raw = localStorage.getItem(QR_KEY);
     if (!raw) return null;
     const q = JSON.parse(raw) as QrPromo;
-    if (isValidQrPromo(q)) return q;
+    if (isValidQrPromo(q)) {
+      if (q.campaign.toLowerCase() !== QR20_KEY) return q;
+      const campaign = getQr20Campaign();
+      return campaign.enabled ? { ...q, percent: campaign.percent } : null;
+    }
     localStorage.removeItem(QR_KEY);
     return null;
   } catch {
@@ -102,6 +114,13 @@ export const saveQrPromo = (q: QrPromo) => {
 export const clearQrPromo = () => {
   localStorage.removeItem(QR_KEY);
   window.dispatchEvent(new CustomEvent(EVT));
+};
+
+export const isQr20Remembered = (): boolean => {
+  try {
+    const qr = JSON.parse(localStorage.getItem(QR_KEY) ?? "null") as QrPromo | null;
+    return qr != null && isValidQrPromo(qr) && qr.campaign.toLowerCase() === QR20_KEY;
+  } catch { return false; }
 };
 
 export const isQrActive = (): boolean => !!loadQrPromo();
@@ -127,17 +146,27 @@ export const markSeenCampaign = (campaign: string) => {
 
 /** Subscreve mudanças no QR promo (storage + custom event) */
 export const subscribeQrPromo = (cb: () => void): (() => void) => {
+  const snapshot = () => JSON.stringify([isCmsModaisReady(), getQr20Campaign()]);
+  let signature = snapshot();
+  const unsubscribeCms = subscribeCmsCache(() => {
+    const current = snapshot();
+    if (current !== signature) {
+      signature = current;
+      cb();
+    }
+  });
   window.addEventListener(EVT, cb);
   window.addEventListener("storage", cb);
   return () => {
+    unsubscribeCms();
     window.removeEventListener(EVT, cb);
     window.removeEventListener("storage", cb);
   };
 };
 
 /** Aplica o desconto QR (se ativo) sobre um valor numérico. */
-export const applyQrDiscount = (value: number): number => {
-  const q = loadQrPromo();
+export const applyQrDiscount = (value: number, tourKey?: string): number => {
+  const q = loadQrPromoForTour(tourKey);
   if (!q) return value;
   return value - (value * q.percent) / 100;
 };
