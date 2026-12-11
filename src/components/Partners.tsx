@@ -1,8 +1,8 @@
 import { ExternalLink, Handshake, Instagram } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 
-export const INSTAGRAM_URL = "https://www.instagram.com/onixbuziosoficial/";
-export const INSTAGRAM_HANDLE = "@onixbuziosoficial";
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/brand";
+export { INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/brand";
 
 const COPY: Record<Lang, {
   igEyebrow: string; igTitle: string; igDesc: string; igCta: string; igAria: string;
