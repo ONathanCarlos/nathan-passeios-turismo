@@ -2,7 +2,7 @@
 // Home: hero de destino + acesso claro a passeios avulsos e pacotes
 // ============================================================
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { InstagramHighlight, PartnersSection } from "@/components/Partners";
 import { Lang, dict, loadLang, saveLang } from "@/lib/i18n";
 import { PublicSiteHeader } from "@/components/PublicSiteHeader";
@@ -10,7 +10,6 @@ import { pickLang, useTours } from "@/lib/cms";
 import { ArrowRight, Banknote, ChevronRight, Languages, MessageCircle, Sparkles } from "lucide-react";
 import { isQrActive, urlHasPromoParam, subscribeQrPromo } from "@/lib/qrPromo";
 import { loadPromo } from "@/lib/promo";
-import { Qr20Banner } from "@/components/Qr20Banner";
 import { QrPromoBoot } from "@/components/QrPromo";
 import { CampaignPromoModal } from "@/components/CampaignPromoModal";
 import { useIsAdmin } from "@/lib/adminAuth";
@@ -172,7 +171,6 @@ const COPY: Record<Lang, {
 
 const Home = () => {
   const nav = useNavigate();
-  const { pathname } = useLocation();
   const [lang, setLangState] = useState<Lang>(() => loadLang());
   const setLang = (l: Lang) => { saveLang(l); setLangState(l); };
   const t = dict[lang];
@@ -211,9 +209,6 @@ const Home = () => {
       </div>
 
       <div className="relative z-10 mx-auto max-w-7xl">
-        {pathname === "/qr20" && (
-          <Qr20Banner lang={lang} tourNames={Object.fromEntries((cmsTours ?? []).map((tour) => [tour.key, pickLang(tour, "nome", lang)]))} />
-        )}
         <section className="grid grid-cols-1 items-center gap-6 py-8 sm:gap-8 sm:py-10 lg:grid-cols-[0.95fr_1.05fr] lg:grid-rows-[auto_auto] lg:gap-x-12 lg:gap-y-5 lg:py-14">
           <div className="lg:col-start-1 lg:row-start-1">
             <p className="mb-3 text-xs font-extrabold uppercase tracking-[0.18em] text-turquoise-glow sm:text-sm">

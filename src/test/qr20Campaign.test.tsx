@@ -1,8 +1,7 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QrPromoBoot } from "@/components/QrPromo";
-import { Qr20Banner } from "@/components/Qr20Banner";
 import { quoteQr20, readQr20Campaign } from "@/lib/qr20Campaign";
 import { applyQrDiscount, loadQrPromo, loadQrPromoForTour, parseQrFromUrl, saveQrPromo, subscribeQrPromo } from "@/lib/qrPromo";
 import type { ModalCache } from "@/lib/cmsCache";
@@ -96,18 +95,37 @@ describe("QR20 campaign", () => {
     expect(quoteQr20(undefined, 90)).toBeNull();
   });
 
-  it("opens the welcome modal only after CMS activates the route and shows only eligible links", async () => {
-    const page = render(<BrowserRouter><QrPromoBoot lang="pt" /><Qr20Banner lang="pt" tourNames={{}} /></BrowserRouter>);
+  it("shows only the welcome modal once, then leaves the normal tour selection and discount active", async () => {
+    const page = () => (
+      <BrowserRouter>
+        <QrPromoBoot lang="pt" />
+        <a href="/passeios/escuna">Escuna</a>
+        <a href="/passeios/buggy">Buggy</a>
+      </BrowserRouter>
+    );
+    const view = render(page());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByText(/campanha não está ativa/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Escuna" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Buggy" })).toBeVisible();
+
     await act(async () => {
       cms.row = row();
       cms.listeners.forEach((cb) => cb());
     });
-    page.rerender(<BrowserRouter><QrPromoBoot lang="pt" /><Qr20Banner lang="pt" tourNames={{}} /></BrowserRouter>);
-    expect(screen.getByRole("dialog")).toHaveTextContent("20% OFF");
-    expect(screen.getByRole("dialog")).toHaveTextContent(/sobre o preço cheio de tabela/i);
-    expect(screen.getByRole("link", { name: "Escuna", hidden: true })).toHaveAttribute("href", "/passeios/escuna");
-    expect(screen.queryByRole("link", { name: "Buggy", hidden: true })).not.toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("20% OFF");
+    expect(dialog).toHaveTextContent(/sobre o preço cheio de tabela/i);
+    expect(dialog.querySelector("a")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Escuna" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Buggy" })).toBeVisible();
+    expect(applyQrDiscount(90, "escuna")).toBe(80);
+    expect(applyQrDiscount(110, "buggy")).toBe(110);
+
+    view.unmount();
+    render(page());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
