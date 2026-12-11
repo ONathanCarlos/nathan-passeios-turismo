@@ -57,7 +57,7 @@ const CATALOG_COPY: Record<Lang, {
 }> = {
   pt: {
     intro: "Escolha seu passeio e veja fotos, detalhes e preços de acordo com a forma de pagamento.",
-    filterLabel: "Filtrar passeios", filters: ["Todos", "No mar", "Em terra", "Bate-volta"],
+    filterLabel: "Filtrar passeios", filters: ["Todos", "No mar", "Em terra", "City Tour"],
     galleryCaptionDesktop: "Fotos do passeio",
     galleryCaptionMobile: "Deslize para ver mais fotos",
     paymentHeading: "Escolha a forma de pagamento",
