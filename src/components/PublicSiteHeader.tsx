@@ -17,6 +17,7 @@ const COPY: Record<Lang, {
   packages: string;
   about: string;
   contact: string;
+  instagram: string;
   navLabel: string;
   menu: string;
   closeMenu: string;
@@ -25,27 +26,27 @@ const COPY: Record<Lang, {
 }> = {
   pt: {
     tours: "Nossos passeios", packages: "Pacotes", about: "Sobre Nós",
-    contact: "Fale pelo WhatsApp", navLabel: "Navegação principal", menu: "Abrir menu", closeMenu: "Fechar menu",
+    contact: "Fale pelo WhatsApp", instagram: "Instagram oficial", navLabel: "Navegação principal", menu: "Abrir menu", closeMenu: "Fechar menu",
     home: "Página inicial Ônix Turismo Búzios", message: "Olá! Vim pelo site e gostaria de informações sobre os passeios.",
   },
   es: {
     tours: "Nuestros paseos", packages: "Paquetes", about: "Quiénes somos",
-    contact: "Habla por WhatsApp", navLabel: "Navegación principal", menu: "Abrir menú", closeMenu: "Cerrar menú",
+    contact: "Habla por WhatsApp", instagram: "Instagram oficial", navLabel: "Navegación principal", menu: "Abrir menú", closeMenu: "Cerrar menú",
     home: "Inicio Ônix Turismo Búzios", message: "¡Hola! Vine por el sitio y me gustaría informaciones sobre los paseos.",
   },
   en: {
     tours: "Our tours", packages: "Packages", about: "About us",
-    contact: "Chat on WhatsApp", navLabel: "Main navigation", menu: "Open menu", closeMenu: "Close menu",
+    contact: "Chat on WhatsApp", instagram: "Official Instagram", navLabel: "Main navigation", menu: "Open menu", closeMenu: "Close menu",
     home: "Ônix Turismo Búzios home", message: "Hello! I came from the website and I'd like information about the tours.",
   },
   fr: {
     tours: "Nos excursions", packages: "Forfaits", about: "Qui sommes-nous",
-    contact: "Contacter sur WhatsApp", navLabel: "Navigation principale", menu: "Ouvrir le menu", closeMenu: "Fermer le menu",
+    contact: "Contacter sur WhatsApp", instagram: "Instagram officiel", navLabel: "Navigation principale", menu: "Ouvrir le menu", closeMenu: "Fermer le menu",
     home: "Accueil Ônix Turismo Búzios", message: "Bonjour ! Je viens du site et j'aimerais des informations sur les excursions.",
   },
   it: {
     tours: "I nostri tour", packages: "Pacchetti", about: "Chi siamo",
-    contact: "Contatta su WhatsApp", navLabel: "Navigazione principale", menu: "Apri il menu", closeMenu: "Chiudi il menu",
+    contact: "Contatta su WhatsApp", instagram: "Instagram ufficiale", navLabel: "Navigazione principale", menu: "Apri il menu", closeMenu: "Chiudi il menu",
     home: "Home Ônix Turismo Búzios", message: "Ciao! Vengo dal sito e vorrei informazioni sulle escursioni.",
   },
 };
@@ -74,23 +75,32 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
   const whatsappLink = (mobile = false) => (
     <a
       href={whatsappHref}
+      aria-label={text.contact}
       target="_blank"
       rel="noopener noreferrer"
       className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500/10 px-3.5 py-2 text-sm font-semibold text-emerald-100 transition-colors hover:border-emerald-300/60 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${mobile ? "min-w-0 flex-1" : "whitespace-nowrap"}`}
     >
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#25D366] text-white" aria-hidden="true">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white" aria-hidden="true">
         <svg viewBox="0 0 32 32" className="h-4 w-4 fill-current"><path d={WHATSAPP_ICON_PATH} /></svg>
       </span>
-      {text.contact}
+      {mobile ? text.contact : (
+        <>
+          <span className="xl:hidden">WhatsApp</span>
+          <span className="hidden xl:inline">{text.contact}</span>
+        </>
+      )}
     </a>
   );
 
   const instagramLink = (
     <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer"
-      aria-label={`Instagram ${INSTAGRAM_HANDLE}`} title={`Instagram ${INSTAGRAM_HANDLE}`}
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-200 transition-colors hover:border-turquoise/50 hover:bg-turquoise/10 hover:text-turquoise-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-turquoise"
+      aria-label={`${text.instagram} ${INSTAGRAM_HANDLE}`} title={INSTAGRAM_HANDLE}
+      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-2 text-sm font-semibold text-slate-200 transition-colors hover:border-fuchsia-300/50 hover:bg-fuchsia-400/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300"
     >
-      <Instagram className="h-[18px] w-[18px]" aria-hidden="true" />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(35deg,#feda75_0%,#fa7e1e_22%,#d62976_50%,#962fbf_75%,#4f5bd5_100%)] text-white" aria-hidden="true">
+        <Instagram className="h-3.5 w-3.5" />
+      </span>
+      <span>{text.instagram}</span>
     </a>
   );
 
@@ -113,7 +123,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <div className="hidden items-center gap-2 lg:flex">{whatsappLink()}{instagramLink}</div>
+          <div className="hidden items-center gap-2 whitespace-nowrap lg:flex">{whatsappLink()}{instagramLink}</div>
           <LanguageSwitcher lang={lang} onChange={onLangChange} compact />
           <button
             type="button"
@@ -135,7 +145,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
               {item.label}
             </NavLink>
           ))}
-          <div className="flex items-center gap-2 pt-2">{whatsappLink(true)}{instagramLink}</div>
+          <div className="grid grid-cols-1 gap-2 pt-2 min-[420px]:grid-cols-2">{whatsappLink(true)}{instagramLink}</div>
         </nav>
       </div>
     </header>
