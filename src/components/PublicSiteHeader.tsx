@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Menu, X } from "lucide-react";
+import { Instagram, Menu, X } from "lucide-react";
 import logo from "@/assets/onyx-turismo-buzios-logo.jpg.asset.json";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { getCachedConfig } from "@/lib/cmsCache";
-import { bookingWhatsApp } from "@/lib/brand";
+import { bookingWhatsApp, INSTAGRAM_HANDLE, INSTAGRAM_URL } from "@/lib/brand";
 import type { Lang } from "@/lib/i18n";
 
 interface Props {
@@ -76,7 +76,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
       href={whatsappHref}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500/10 px-3.5 py-2 text-sm font-semibold text-emerald-100 transition-colors hover:border-emerald-300/60 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${mobile ? "w-full" : "whitespace-nowrap"}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500/10 px-3.5 py-2 text-sm font-semibold text-emerald-100 transition-colors hover:border-emerald-300/60 hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${mobile ? "min-w-0 flex-1" : "whitespace-nowrap"}`}
     >
       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#25D366] text-white" aria-hidden="true">
         <svg viewBox="0 0 32 32" className="h-4 w-4 fill-current"><path d={WHATSAPP_ICON_PATH} /></svg>
@@ -85,9 +85,18 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
     </a>
   );
 
+  const instagramLink = (
+    <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer"
+      aria-label={`Instagram ${INSTAGRAM_HANDLE}`} title={`Instagram ${INSTAGRAM_HANDLE}`}
+      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-200 transition-colors hover:border-turquoise/50 hover:bg-turquoise/10 hover:text-turquoise-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-turquoise"
+    >
+      <Instagram className="h-[18px] w-[18px]" aria-hidden="true" />
+    </a>
+  );
+
   return (
     <header className="relative z-40 border-b border-white/10 bg-[#061521]/90 text-foreground shadow-[0_8px_30px_rgba(0,0,0,.12)] backdrop-blur-xl">
-      <div className="mx-auto flex min-h-[76px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
+      <div className="mx-auto flex min-h-[76px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 xl:px-10">
         <Link to="/" aria-label={text.home} className="flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-turquoise">
           <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-turquoise/45 bg-[#071b2a] shadow-[0_0_14px_hsl(var(--turquoise)/.26)] sm:h-11 sm:w-11">
             <img src={logo.url} alt="" className="h-full w-full object-contain" />
@@ -95,7 +104,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
           <span className="truncate text-sm font-bold tracking-wide text-slate-100 sm:text-base">Ônix Turismo Búzios</span>
         </Link>
 
-        <nav aria-label={text.navLabel} className="hidden items-center gap-5 lg:flex xl:gap-7">
+        <nav aria-label={text.navLabel} className="hidden shrink-0 items-center gap-2 lg:flex xl:gap-6">
           {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} className={({ isActive }) => linkClass(isActive)}>
               {item.label}
@@ -104,7 +113,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <div className="hidden lg:block">{whatsappLink()}</div>
+          <div className="hidden items-center gap-2 lg:flex">{whatsappLink()}{instagramLink}</div>
           <LanguageSwitcher lang={lang} onChange={onLangChange} compact />
           <button
             type="button"
@@ -126,7 +135,7 @@ export const PublicSiteHeader = ({ lang, onLangChange }: Props) => {
               {item.label}
             </NavLink>
           ))}
-          <div className="pt-2">{whatsappLink(true)}</div>
+          <div className="flex items-center gap-2 pt-2">{whatsappLink(true)}{instagramLink}</div>
         </nav>
       </div>
     </header>
