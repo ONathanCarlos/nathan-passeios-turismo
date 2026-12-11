@@ -9,7 +9,8 @@ import { Button } from "./ui/button";
 import { TOUR_PRICES, tourPriceStatusText, formatBRL, COUPON_ELIGIBLE } from "@/lib/prices";
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
 import { calculateCardPrice, PAYMENT_PRICE_LABELS } from "@/lib/paymentPricing";
-import { loadQrPromoForTour, subscribeQrPromo } from "@/lib/qrPromo";
+import { loadQrPromoForTour, subscribeQrPromo, qrReferencePrice, discountQrFare } from "@/lib/qrPromo";
+import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { forceRefreshCms, getCmsTourPriceStatus, subscribeCmsCache } from "@/lib/cmsCache";
 import {
   CRUISE_CALENDAR_PATH,
@@ -90,7 +91,8 @@ export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embed
   const priceReady = priceStatus === "ready";
   const tour = getTour(tourKey, lang);
   const priceMeta = TOUR_PRICES[tourKey];
-  const cashPixPrice = qr ? priceMeta.value - (priceMeta.value * qr.percent) / 100 : priceMeta.value;
+  const referencePrice = qrReferencePrice(priceMeta.value, qr);
+  const cashPixPrice = discountQrFare(referencePrice, qr);
   const L = sectionLabels(lang);
   const t = dict[lang];
   const copy = DETAIL_COPY[lang];
@@ -171,7 +173,7 @@ export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embed
                     <>
                       {qr && (
                         <p className="mb-2 text-right text-xs text-muted-foreground line-through">
-                          {priceMeta.from ? `${PAYMENT_PRICE_LABELS[lang].from} ${formatBRL(priceMeta.value)}` : formatBRL(priceMeta.value)}
+                          {priceMeta.from ? `${PAYMENT_PRICE_LABELS[lang].from} ${formatBRL(referencePrice)}` : formatBRL(referencePrice)}
                         </p>
                       )}
                       <PaymentPriceDisplay
@@ -181,6 +183,7 @@ export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embed
                         size="md"
                         variant="cards"
                       />
+                      {qr?.campaign === QR20_KEY && <p className="mt-2 text-xs text-muted-foreground">{QR20_TERMS[lang]}</p>}
                       {priceMeta.note && <p className="mt-3 text-xs leading-relaxed text-amber-100/80">{priceMeta.note[lang]}</p>}
                     </>
                   ) : (

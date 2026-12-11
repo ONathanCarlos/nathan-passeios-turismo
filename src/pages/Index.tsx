@@ -5,6 +5,7 @@ import { PublicSiteHeader } from "@/components/PublicSiteHeader";
 
 import { StandardForm } from "@/components/StandardForm";
 import { TourDetails } from "@/components/TourDetails";
+import { PAYMENT_PRICE_LABELS } from "@/lib/paymentPricing";
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
 import { TourKey } from "@/lib/tours";
 import { ArrowLeftRight, ArrowRight, Sparkles, Tag } from "lucide-react";
@@ -20,7 +21,8 @@ import { forceRefreshCms, getCmsTourPriceStatus, subscribeCmsCache } from "@/lib
 import { QrPromoBoot } from "@/components/QrPromo";
 import { SpanishLangModal } from "@/components/SpanishLangModal";
 import { CampaignPromoModal } from "@/components/CampaignPromoModal";
-import { loadQrPromo, urlHasPromoParam, subscribeQrPromo, qrPromoForTour } from "@/lib/qrPromo";
+import { loadQrPromo, urlHasPromoParam, subscribeQrPromo, qrPromoForTour, qrReferencePrice, discountQrFare } from "@/lib/qrPromo";
+import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { useTours, pickLang } from "@/lib/cms";
 import { TourMediaGallery } from "@/components/TourMediaGallery";
 import { CmsTourDetails } from "@/components/CmsTourDetails";
@@ -374,21 +376,22 @@ const Index = () => {
                       </div>
                     );
                     const meta = TOUR_PRICES[opt.key];
-                    const orig = meta.value;
-                    const disc = orig - (orig * tourQr.percent) / 100;
+                    const orig = qrReferencePrice(meta.value, tourQr);
+                    const disc = discountQrFare(orig, tourQr);
                     return (
                       <div className="mt-4">
                         <p className="mb-2 text-[9px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">
                           {CATALOG_COPY[lang].paymentHeading}
                         </p>
                         <div className="mb-2 text-[10px] text-muted-foreground line-through leading-none">
-                          {meta.from ? `A partir de ${formatBRL(orig)}` : formatBRL(orig)}
+                          {meta.from ? `${PAYMENT_PRICE_LABELS[lang].from} ${formatBRL(orig)}` : formatBRL(orig)}
                         </div>
                         <PaymentPriceDisplay cashPixPrice={disc} from={meta.from} lang={lang} size="sm" variant="cards" />
                         <div className="mt-2 inline-flex items-center gap-1 text-[10px] font-bold text-amber-200">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
                           {CATALOG_COPY[lang].promotionLabel}
                         </div>
+                        {tourQr.campaign === QR20_KEY && <p className="mt-1 text-xs text-muted-foreground">{QR20_TERMS[lang]}</p>}
                       </div>
                     );
                   })() : (

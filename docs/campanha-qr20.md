@@ -2,11 +2,11 @@
 
 Link dos cartões: https://onixturismobuzios.com.br/qr20
 
-1. Depois de publicar a versão que contém esta rota, abra **Admin → Config → Campanha QR20**.
-2. Confira o percentual (padrão: 20%) e marque os passeios participantes.
-3. Ative o controle e clique em **Salvar campanha QR20**. Sem essa configuração, o link não oferece desconto.
-4. Abra o link em uma aba anônima e confira um passeio participante e outro que ficou de fora antes de imprimir ou divulgar o cartão.
+1. Em **Admin → Passeios**, ajuste o preço convencional (dinheiro/Pix). Esse é o preço normal do site e a base dos QR5 e QR10.
+2. Em **Admin → Config → Campanha QR20**, selecione os passeios e cadastre o preço cheio de tabela que a Ônix efetivamente pratica, sem usar preço de referência artificial.
+3. O QR20 aplica 20% somente sobre esse preço de tabela. Se ficar igual ou acima da tarifa convencional, o painel avisa e o passeio não será ofertado no QR20. Não há ajuste automático nas tarifas do CMS.
+4. Ative e salve. Confira o link em aba anônima antes da divulgação e confira que a descrição do cartão informa “20% sobre o preço de tabela. Não cumulativo com outras promoções. Taxas à parte.”
 
-A tarifa do passeio recebe o desconto. Taxas de embarque e jardineira são calculadas à parte; pacotes e cupons não acumulam com a campanha. QR5 e QR10 continuam com o fluxo anterior. Se o cartão anuncia 20%, mantenha o percentual em 20%.
+Exemplo: preço cheio R$ 100, preço convencional R$ 90. QR5 = R$ 85,50; QR10 = R$ 81; QR20 = R$ 80. Taxas são calculadas separadamente. Pacotes e outros cupons não acumulam com a campanha.
 
-Para pausar, desative o controle e salve. A configuração fica na linha `qr20` da tabela existente `modais`, gravada pelo CMS autenticado. Não é preciso criar tabela ou aplicar migração.
+A configuração fica na campanha `qr20` da tabela existente `modais`. Para pausar, desative e salve. Não há migração.

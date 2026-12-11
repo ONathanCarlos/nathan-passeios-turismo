@@ -12,7 +12,7 @@ import {
   hasSeenCampaign, markSeenCampaign,
   subscribeQrPromo, QrPromo,
 } from "@/lib/qrPromo";
-import { QR20_KEY } from "@/lib/qr20Campaign";
+import { QR20_KEY, QR20_TERMS } from "@/lib/qr20Campaign";
 import { clearPromo } from "@/lib/promo";
 import { Lang, loadLang } from "@/lib/i18n";
 
@@ -62,14 +62,6 @@ const T: Record<Lang, {
     reward: (n) => `Come ricompensa, il tuo sconto del ${n}% OFF è stato attivato automaticamente. Il prezzo promozionale è già applicato alla tua prenotazione.`,
     cta: "Continua",
   },
-};
-
-const SELECTED_TOURS: Record<Lang, string> = {
-  pt: "Aplicado automaticamente nos passeios participantes. Não cumulativo com cupons.",
-  es: "Se aplica automáticamente a las excursiones participantes. No acumulable con cupones.",
-  en: "Automatically applied to participating tours. Cannot be combined with coupons.",
-  fr: "Appliquée automatiquement aux excursions participantes. Non cumulable avec les coupons.",
-  it: "Applicato automaticamente alle escursioni aderenti. Non cumulabile con i coupon.",
 };
 
 export const QrPromoBoot = ({ lang }: Props) => {
@@ -142,7 +134,7 @@ export const QrPromoBoot = ({ lang }: Props) => {
               {promo.percent}% OFF
             </div>
             <div className="text-xs text-emerald-300 font-semibold mt-1">
-              {qr20 ? SELECTED_TOURS[activeLang] : t.applied}
+              {qr20 ? QR20_TERMS[activeLang] : t.applied}
             </div>
           </div>
 
