@@ -1,4 +1,5 @@
 import { getCachedModal, getCachedTour } from "./cmsCache";
+import type { Lang } from "./i18n";
 
 export const QR20_KEY = "qr20";
 export const QR20_PERCENT = 20;
@@ -55,6 +56,14 @@ export const getQr20Campaign = () => {
     return tour?.ativo === true && !!quoteQr20(config.tablePrices[key], tour.preco);
   });
   return { ...config, enabled: config.enabled && tourKeys.length > 0, tourKeys };
+};
+
+export const getQr20ModalCopy = (lang: Lang) => {
+  const row = getCachedModal(QR20_KEY);
+  return {
+    title: row?.[`titulo_${lang}`]?.trim() || row?.titulo_pt?.trim(),
+    message: row?.[`mensagem_${lang}`]?.trim() || row?.mensagem_pt?.trim(),
+  };
 };
 
 export const QR20_TERMS = {
