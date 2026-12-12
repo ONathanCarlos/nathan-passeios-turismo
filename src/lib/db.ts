@@ -196,8 +196,6 @@ export interface NewReserva {
   terms_acceptance?: BookingTermsAcceptance;
 }
 
-export type BookingDeliveryStatus = "queued" | "working" | "sent" | "failed" | "skipped";
-
 export interface Reserva {
   id: string;
   nome: string;
@@ -211,9 +209,6 @@ export interface Reserva {
   valor_com_desconto: number | null;
   status: string;
   created_at: string;
-  confirmed_at?: string | null;
-  receipt_status?: BookingDeliveryStatus | null;
-  confirmation_email_status?: BookingDeliveryStatus | null;
   codigo_reserva?: string | null;
   voucher_items?: Array<{ name: string; code: string }>;
   terms_acceptance?: { version: string; accepted_at: string } | null;
