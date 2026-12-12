@@ -50,6 +50,13 @@
       "when": 1797033000000,
       "tag": "0006_booking_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797034243099,
+      "tag": "0007_booking_notifications",
+      "breakpoints": true
     }
   ]
 }
