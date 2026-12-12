@@ -99,76 +99,6 @@ export type Database = {
           },
         ]
       }
-      booking_delivery_jobs: {
-        Row: {
-          attempts: number
-          created_at: string
-          finished_at: string | null
-          id: string
-          kind: string
-          reservation_id: string
-          run_after: string
-          state: string
-          target_key: string
-        }
-        ComputedFields: never
-        Insert: {
-          attempts?: number
-          created_at?: string
-          finished_at?: string | null
-          id?: string
-          kind: string
-          reservation_id: string
-          run_after?: string
-          state?: string
-          target_key: string
-        }
-        Update: {
-          attempts?: number
-          created_at?: string
-          finished_at?: string | null
-          id?: string
-          kind?: string
-          reservation_id?: string
-          run_after?: string
-          state?: string
-          target_key?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "booking_delivery_jobs_reservation_id_fkey"
-            columns: ["reservation_id"]
-            isOneToOne: false
-            referencedRelation: "reservas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      booking_push_subscriptions: {
-        Row: {
-          auth: string
-          created_at: string
-          endpoint: string
-          id: string
-          p256dh: string
-        }
-        ComputedFields: never
-        Insert: {
-          auth: string
-          created_at?: string
-          endpoint: string
-          id?: string
-          p256dh: string
-        }
-        Update: {
-          auth?: string
-          created_at?: string
-          endpoint?: string
-          id?: string
-          p256dh?: string
-        }
-        Relationships: []
-      }
       booking_terms_acceptances: {
         Row: {
           accepted_at: string
@@ -813,7 +743,6 @@ export type Database = {
       }
       reservas: {
         Row: {
-          confirmed_at: string | null
           created_at: string
           cupom_aplicado: string | null
           data_viagem: string | null
@@ -829,7 +758,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          confirmed_at?: string | null
           created_at?: string
           cupom_aplicado?: string | null
           data_viagem?: string | null
@@ -844,7 +772,6 @@ export type Database = {
           valor_original?: number | null
         }
         Update: {
-          confirmed_at?: string | null
           created_at?: string
           cupom_aplicado?: string | null
           data_viagem?: string | null
@@ -965,26 +892,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      claim_booking_deliveries: {
-        Args: { p_limit?: number }
-        Returns: {
-          attempts: number
-          created_at: string
-          finished_at: string | null
-          id: string
-          kind: string
-          reservation_id: string
-          run_after: string
-          state: string
-          target_key: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "booking_delivery_jobs"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
       create_reserva_voucher_request: {
         Args: {
           p_cupom_aplicado: string

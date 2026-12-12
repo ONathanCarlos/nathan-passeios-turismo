@@ -1,4 +1,3 @@
-import { BookingReceiptEmailField, useBookingReceiptEmail, validOptionalBookingEmail } from "@/components/BookingReceiptEmailField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Lang, dict } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
@@ -199,8 +198,6 @@ export const StandardForm = ({
   const t = dict[lang];
   const draftKey = bookingDraftKey(tourKey, bookingDraftId, titlePt ?? title);
   const [initialDraft] = useState(() => readBookingDraft(draftKey));
-  const receiptEmailEnabled = useBookingReceiptEmail();
-  const [receiptEmail, setReceiptEmail] = useState("");
   const [name, setName] = useState(initialDraft?.name ?? "");
   const [adultDetails, setAdultDetails] = useState(initialDraft?.adultDetails ?? []);
   const [childNames, setChildNames] = useState(initialDraft?.childNames ?? []);
@@ -524,7 +521,7 @@ export const StandardForm = ({
     if (!saved) return;
     const expiry = window.setTimeout(() => {
       clearBookingDraft(draftKey);
-      setReceiptEmail(""); setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
+      setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
       setDate(undefined); setPousada(""); setRoom(""); setAddress("");
       setHasKids(""); setKidsCount(""); setAges([]); setAdultDetails([]); setChildNames([]); setPayment(""); setManualCode("");
       setAppliedCoupon(null); setAppliedSpecial(null); setAppliedAdmin(null); setErrors({});
@@ -583,7 +580,6 @@ export const StandardForm = ({
     }
     if (requireCpf && !cpf) newErrors.cpf = true;
     if (!phone.number) newErrors.phone = true;
-    if (receiptEmailEnabled && !validOptionalBookingEmail(receiptEmail)) newErrors.receiptEmail = true;
     if (!pax || !Number.isInteger(Number(pax)) || Number(pax) < 1 || Number(pax) > 100) newErrors.pax = true;
     if (!date) newErrors.date = true;
     if (requirePousada && !pousada) newErrors.pousada = true;
@@ -745,7 +741,6 @@ export const StandardForm = ({
     const reservationData = {
       nome: name,
       telefone: waPersist,
-      ...(receiptEmailEnabled && receiptEmail.trim() ? { email: receiptEmail.trim() } : {}),
       destino: title,
       data_viagem: date ? localDateKey(date) : null,
       passageiros: parseInt(pax) || null,
@@ -900,7 +895,7 @@ export const StandardForm = ({
   };
 
   const reset = () => {
-    setReceiptEmail(""); setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
+    setName(""); setCpf(""); setPhone({ ddi: "+55", number: "" }); setPax("");
     setDate(undefined); setPousada(""); setRoom(""); setAddress(""); setManualCode("");
     setAppliedCoupon(null); setAppliedSpecial(null); setAppliedAdmin(null);
     setHasKids(""); setKidsCount(""); setAges([]); setAdultDetails([]); setChildNames([]); setPayment(""); setOutput(null);
@@ -1076,10 +1071,6 @@ export const StandardForm = ({
           <Field label={t.phone} error={errors.phone} errorMsg={requiredMsg}>
             <PhoneInput value={phone} onChange={(v) => { setPhone(v); if (v.number) clearErr("phone"); }} inputClassName={fieldClass} />
           </Field>
-          {receiptEmailEnabled && (
-            <BookingReceiptEmailField lang={lang} value={receiptEmail} error={errors.receiptEmail} className={fieldClass}
-              onChange={(value) => { setReceiptEmail(value); clearErr("receiptEmail"); }} />
-          )}
           <Field label={t.tourDate} error={errors.date} errorMsg={requiredMsg}>
             <TourDatePicker
               lang={lang}

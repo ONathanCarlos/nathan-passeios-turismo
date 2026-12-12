@@ -1,4 +1,3 @@
-import { normalizeBookingEmail } from "./bookingNotificationConfig.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { BOOKING_TERMS_VERSION, BOOKING_TERMS_TEXT } from "./bookingTermsContent.ts";
@@ -73,7 +72,7 @@ export async function handleBookingTermsAction(action: string, body: Record<stri
         || !Number.isInteger(Number(v.total_pessoas)) || Number(v.total_pessoas) < 1 || Number(v.total_pessoas) > 100) return reply({ok:false,error:"invalid_input"},400);
       voucher = {request_id:v.request_id,proof_hash:await hash(`onix-voucher-request-v1:${text(v.request_proof,64).toLowerCase()}`),idioma:v.idioma,total_pessoas:v.total_pessoas};
     }
-    const reservation = {nome,telefone,destino,email:normalizeBookingEmail(body.email),data_viagem:date,passageiros:passengers,cupom_aplicado:text(body.cupom_aplicado,60)||null,valor_original:original,valor_com_desconto:discounted};
+    const reservation = {nome,telefone,destino,email:text(body.email)||null,data_viagem:date,passageiros:passengers,cupom_aplicado:text(body.cupom_aplicado,60)||null,valor_original:original,valor_com_desconto:discounted};
     const {data: id, error: saveError} = await db.rpc("create_reserva_with_terms",{p_reserva:reservation,p_terms:{...terms,payload_hash:await hash(JSON.stringify(reservation))},p_voucher:voucher});
     if (saveError || !id) return reply({ok:false,error:"reservation_save_failed"},503);
     return reply({ok:true,id,terms_recorded:true});
