@@ -43,6 +43,13 @@
       "when": 1796492101783,
       "tag": "0005_restrict_public_content_to_active",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797033000000,
+      "tag": "0006_booking_notifications",
+      "breakpoints": true
     }
   ]
 }

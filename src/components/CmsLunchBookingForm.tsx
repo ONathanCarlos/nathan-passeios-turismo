@@ -1,3 +1,4 @@
+import { BookingReceiptEmailField, useBookingReceiptEmail, validOptionalBookingEmail } from "@/components/BookingReceiptEmailField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CmsTour } from "@/lib/cms";
 import { pickLang } from "@/lib/cms";
@@ -69,6 +70,8 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
   const copy = TEXT[lang];
   const draftKey = bookingDraftKey(tour.key);
   const [initialDraft] = useState(() => readBookingDraft(draftKey));
+  const receiptEmailEnabled = useBookingReceiptEmail();
+  const [receiptEmail, setReceiptEmail] = useState("");
   const [responsibleName, setResponsibleName] = useState(initialDraft?.name ?? "");
   const [phone, setPhone] = useState<PhoneValue>(initialDraft?.phone ?? { ddi: "+55", number: "" });
   const [date, setDate] = useState<Date | undefined>(() => initialDraft ? dateFromLocalKey(initialDraft.date) : undefined);
@@ -143,6 +146,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     const nextErrors: Record<string, boolean> = {};
     if (!responsibleName.trim()) nextErrors.responsible = true;
     if (!phone.number.trim()) nextErrors.phone = true;
+    if (receiptEmailEnabled && !validOptionalBookingEmail(receiptEmail)) nextErrors.receiptEmail = true;
     if (!date) nextErrors.date = true;
     if (!countIsValid) nextErrors.guestCount = true;
     guests.forEach((guest, index) => {
@@ -200,6 +204,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     const reservationData = {
       nome: responsibleName.trim(),
       telefone: fullPhone(phone),
+      ...(receiptEmailEnabled && receiptEmail.trim() ? { email: receiptEmail.trim() } : {}),
       destino: title,
       data_viagem: localDateKey(date!),
       passageiros: parsedCount,
@@ -343,6 +348,10 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
           <PhoneInput value={phone} onChange={(value) => { setPhone(value); setErrors((current) => ({ ...current, phone: false })); }} inputClassName={FIELD_CLASS} />
         </Field>
 
+        {receiptEmailEnabled && (
+          <BookingReceiptEmailField lang={lang} value={receiptEmail} error={errors.receiptEmail} className={FIELD_CLASS}
+            onChange={(value) => { setReceiptEmail(value); setErrors((current) => ({ ...current, receiptEmail: false })); }} />
+        )}
         <Field label={copy.date} error={errors.date} errorMsg={copy.required}>
           <TourDatePicker lang={lang} value={date} onChange={(value) => { setDate(value); setErrors((current) => ({ ...current, date: false })); }} error={errors.date} />
         </Field>
