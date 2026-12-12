@@ -57,6 +57,13 @@
       "when": 1797034243099,
       "tag": "0007_booking_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797036213272,
+      "tag": "0008_rollback_booking_notifications",
+      "breakpoints": true
     }
   ]
 }
