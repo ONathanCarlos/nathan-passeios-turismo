@@ -711,7 +711,7 @@ export const StandardForm = ({
     if (priceInfo) {
       lines.push("💰 VALORES DA RESERVA");
       for (const item of priceLines) {
-        if (item.kind === "coupon") lines.push(item.fixedAmount != null ? `Cupom aplicado: ${item.code} (−${formatBRL(Math.min(priceInfo.original, item.fixedAmount))})` : `Cupom aplicado: ${item.code} (−${item.percent}%)`);
+        if (item.kind === "coupon") lines.push(item.fixedAmount != null ? `Cupom aplicado: ${item.code} (−${formatBRL(priceInfo.discount)})` : `Cupom aplicado: ${item.code} (−${item.percent}%)`);
         if (item.kind === "qr") lines.push(priceInfo.isQr20 ? `Desconto QR20: 20% sobre a tarifa cheia (${formatBRL(priceInfo.referenceUnitPrice)}), sem acúmulo.` : `Desconto QR Code: −${item.percent}%`);
         if (item.kind === "fare" && itemizeFare) lines.push(`Passeio (${isCardPayment(payment) ? "no cartão" : "dinheiro/Pix"}, após descontos): ${formatBRL(item.amount)}`);
         if (item.kind === "embarkation") {
