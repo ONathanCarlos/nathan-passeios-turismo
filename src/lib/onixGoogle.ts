@@ -1,4 +1,4 @@
-import { getFirstName } from "@/lib/firstName";
+import { buildGoogleReviewMessage, googleReviewLanguage } from "@/lib/googleReviewMessage";
 
 export const CABIN_ADDRESS = "Praça Santos Dumont, Cabine 03, Armação dos Búzios - RJ";
 export const CABIN_CHECK_IN_DEADLINE = "11h20";
@@ -14,21 +14,11 @@ export const hasCabinCheckIn = (tourKey?: string, packageTourKeys?: readonly str
 const localDateKey = (date: Date) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 
-export function googleReviewWhatsApp(phone: string, tripDate: string | null, completed: boolean, customerName?: string | null, now = new Date()) {
-  const digits = phone.replace(/\D/g, "");
+export function googleReviewWhatsApp(phone: string, tripDate: string | null, completed: boolean, customerName?: string | null, tourName?: string | null, now = new Date()) {
+  const digits = phone.replace(/\D/g, "").replace(/^00/, "");
   if (!completed || !tripDate || !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) ||
       tripDate > localDateKey(now) || !/^[1-9]\d{9,14}$/.test(digits)) return null;
 
-  const name = getFirstName(customerName, "");
-  const message = `Oi${name ? ` ${name}` : ""}! 😊 Aqui é o Nathan, tudo bem?
-
-Queria saber como foi sua experiência com a gente! 🌊☀️
-
-Leva só 1 minutinho pra contar o que você achou.
-
-👉 AVALIE AQUI:
-${GOOGLE_REVIEW_URL}
-
-Valeu por confiar na gente! ❤️`;
+  const message = buildGoogleReviewMessage(googleReviewLanguage(digits), GOOGLE_REVIEW_URL, customerName, tourName);
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }

@@ -62,11 +62,33 @@ describe("Cabine 03", () => {
 describe("pedido manual de avaliação no ADM", () => {
   it("não oferece o link para passeio futuro em Búzios, pendente ou sem número", () => {
     const now = new Date("2026-12-16T01:00:00Z"); // 15/12 em Búzios
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-16", true, undefined, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", false, undefined, now)).toBeNull();
-    expect(googleReviewWhatsApp("", "2026-12-15", true, undefined, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", null, true, undefined, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", true, undefined, now)).not.toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-16", true, undefined, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", false, undefined, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("", "2026-12-15", true, undefined, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", null, true, undefined, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", true, undefined, undefined, now)).not.toBeNull();
+  });
+
+  it.each([
+    ["+55 44 99123-4567", "Oi Ana!", "com a reserva"],
+    ["+56 9 1234 5678", "¡Hola, Ana!", "reservar con nosotros"],
+    ["54 9 11 2345 6789", "¡Hola, Ana!", "reservar con nosotros"],
+    ["0044 7700 900123", "Hi, Ana!", "booking with us"],
+    ["+33 6 12 34 56 78", "Bonjour Ana !", "la réservation"],
+    ["+39 333 123 4567", "Ciao Ana!", "prenotare con noi"],
+    ["+1 809 555 0123", "¡Hola, Ana!", "reservar con nosotros"],
+    ["+1 202 555 0123", "Hi, Ana!", "booking with us"],
+    ["+49 151 1234 5678", "Oi Ana!", "com a reserva"],
+  ])("sugere o idioma para %s e inclui o pacote", (phone, greeting, booking) => {
+    const href = googleReviewWhatsApp(phone, "2026-01-07", true, "Ana Teste", "Escuna + Almoço");
+    const url = new URL(href!);
+    expect(url.pathname).toBe("/" + phone.replace(/\D/g, "").replace(/^00/, ""));
+    const draft = url.searchParams.get("text");
+    expect(draft).toContain(greeting);
+    expect(draft).toContain(booking);
+    expect(draft).toContain("Escuna + Almoço");
+    expect(draft).toContain(GOOGLE_REVIEW_URL);
+    expect(draft).not.toContain("Ana Teste");
   });
 
   it("não deixa variável no cumprimento quando o nome está vazio", () => {
@@ -83,7 +105,7 @@ describe("pedido manual de avaliação no ADM", () => {
     expect(draft).toBe(
       `Oi Cliente! 😊 Aqui é o Nathan, tudo bem?
 
-Queria saber como foi sua experiência com a gente! 🌊☀️
+Como foi sua experiência no passeio “Escuna” e com a reserva? 🌊☀️
 
 Leva só 1 minutinho pra contar o que você achou.
 
