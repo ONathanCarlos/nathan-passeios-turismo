@@ -5,6 +5,7 @@ import { SummaryOutput } from "@/components/SummaryOutput";
 import { ReservasSection } from "@/components/admin/sections/ReservasSection";
 import { CABIN_ROUTE_URL, GOOGLE_REVIEW_URL, googleReviewWhatsApp, hasCabinCheckIn } from "@/lib/onixGoogle";
 import SobreNos from "@/pages/SobreNos";
+import { saveLang } from "@/lib/i18n";
 
 vi.mock("@/components/PublicSiteHeader", () => ({ PublicSiteHeader: () => null }));
 vi.mock("@/lib/cmsCache", () => ({ getCachedConfig: () => undefined }));
@@ -42,6 +43,7 @@ describe("Cabine 03", () => {
   });
 
   it("oferece rota junto ao botão de contato em Sobre nós", () => {
+    saveLang("pt");
     render(<MemoryRouter><SobreNos /></MemoryRouter>);
     expect(screen.getByRole("link", { name: "Como chegar à Cabine 03" })).toHaveAttribute("href", CABIN_ROUTE_URL);
     expect(screen.getByRole("link", { name: "Falar com a equipe" })).toBeInTheDocument();
