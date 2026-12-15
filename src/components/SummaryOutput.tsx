@@ -18,6 +18,7 @@ interface Props {
   totalRowLabel?: string;
   onSend?: () => void;
   cabinCheckIn?: boolean;
+  cabinTourNames?: string[];
   voucherWarning?: boolean;
   onRetryVoucher?: () => void;
   retryingVoucher?: boolean;
@@ -34,7 +35,7 @@ const HEADER: Record<Lang, {
   it: { ready: "Controlla la prenotazione", instr: "Controlla i dati e i prezzi prima di aprire WhatsApp. La prenotazione è già stata salvata sul sito.", review: "Controlla prima di inviare", send: "Conferma e invia su WhatsApp", back: "Torna al tour", tour: "Tour", details: "Dettagli della prenotazione", edit: "Modifica i dati", voucherWarning: "La prenotazione è salvata, ma non è stato possibile generare ora il link sicuro dei voucher. Riprova prima dell’invio; se continua a non funzionare, puoi inviare la prenotazione senza link. Non mostreremo un link fittizio.", voucherUnavailable: "La prenotazione è salvata. Il servizio voucher non è disponibile ora; puoi inviare la prenotazione su WhatsApp e chiedere il voucher al team Ônix.", retry: "Prova a generare di nuovo i voucher", retrying: "Generazione voucher…" },
 };
 
-export const SummaryOutput = ({ text, lang, onReset, rows, tourTitle, totalRowLabel, onSend, cabinCheckIn, voucherWarning, onRetryVoucher, retryingVoucher }: Props) => {
+export const SummaryOutput = ({ text, lang, onReset, rows, tourTitle, totalRowLabel, onSend, cabinCheckIn, cabinTourNames, voucherWarning, onRetryVoucher, retryingVoucher }: Props) => {
   const h = HEADER[lang];
   const waUrl = `https://wa.me/${BOOKING_WHATSAPP}?text=${encodeURIComponent(text)}`;
   const allRows = [{ label: h.tour, value: tourTitle }, ...rows];
@@ -74,7 +75,7 @@ export const SummaryOutput = ({ text, lang, onReset, rows, tourTitle, totalRowLa
         )}
 
         <div className="space-y-3 px-5 pb-5 sm:px-6 sm:pb-6">
-          {cabinCheckIn && <CabinRoute lang={lang} booking />}
+          {cabinCheckIn && <CabinRoute lang={lang} booking tourNames={cabinTourNames} />}
           <a
             href={waUrl}
             target="_blank"

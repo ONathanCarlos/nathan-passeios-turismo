@@ -10,10 +10,11 @@ const COPY: Record<Lang, { action: string; deadline: string; note: string }> = {
   it: { action: "Come arrivare alla Cabine 03", deadline: "Check-in entro le", note: "Questo è il punto di check-in, non il luogo di imbarco." },
 };
 
-export function CabinRoute({ lang, booking = false }: { lang: Lang; booking?: boolean }) {
+export function CabinRoute({ lang, booking = false, tourNames = [] }: { lang: Lang; booking?: boolean; tourNames?: string[] }) {
   const copy = COPY[lang];
   return (
     <div className="space-y-2 rounded-xl border border-turquoise/25 bg-turquoise/5 px-4 py-3 text-sm">
+      {booking && tourNames.length > 0 && <p className="font-semibold text-foreground">{tourNames.join(" · ")}</p>}
       {booking && <p className="font-semibold text-foreground">{copy.deadline} {CABIN_CHECK_IN_DEADLINE} · Nathan / Mary</p>}
       <p className="text-foreground">{CABIN_ADDRESS}</p>
       {booking && <p className="text-xs text-muted-foreground">{copy.note}</p>}

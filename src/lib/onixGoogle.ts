@@ -3,9 +3,9 @@ export const CABIN_CHECK_IN_DEADLINE = "11h20";
 export const CABIN_ROUTE_URL = "https://www.google.com/maps/dir/?api=1&destination=-22.7555867%2C-41.8859783";
 export const GOOGLE_REVIEW_URL = "https://g.page/r/CaGxIZO6SS1CECE/review";
 
-// Only reuse the existing cabin instructions for known tours. A mixed package
-// needs the cabin only if one of its actual segments uses it.
-const CABIN_TOURS = new Set(["escuna", "catamara", "buggy", "cabofrio", "jardineira", "mergulho"]);
+// Partner tours do not use a fixed cabin meeting point. For a mixed
+// package, the cabin instructions apply only to the matching segments.
+const CABIN_TOURS = new Set(["escuna", "buggy", "mergulho"]);
 export const hasCabinCheckIn = (tourKey?: string, packageTourKeys?: readonly string[]) =>
   (packageTourKeys?.length ? packageTourKeys : tourKey ? [tourKey] : []).some((key) => CABIN_TOURS.has(key));
 
