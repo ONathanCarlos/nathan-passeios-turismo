@@ -34,3 +34,22 @@ describe("desconto ADM na mensagem de WhatsApp", () => {
     });
   });
 });
+
+describe("check-in na mensagem do WhatsApp", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it.each(["cabofrio", "jardineira", "catamara", "arraial"] as const)(
+    "não mostra ponto fixo nem 11h20 para %s",
+    async (tourKey) => {
+      render(<StandardForm lang="pt" onLangChange={vi.fn()} onBack={vi.fn()} title="Passeio teste" tourKey={tourKey} backgroundImage="" />);
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: /gerar|reserva/i }));
+      await waitFor(() => expect(issueReservaVouchers).toHaveBeenCalledTimes(1));
+      const message = vi.mocked(issueReservaVouchers).mock.calls[0][0].messageBase;
+      expect(message).not.toMatch(/Cabine 03|11h20|Local do Check-in/);
+    },
+  );
+});

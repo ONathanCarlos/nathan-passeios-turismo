@@ -20,7 +20,10 @@ vi.mock("@/lib/db", () => ({
 describe("Cabine 03", () => {
   it("aplica as exceções individuais e as de pacotes", () => {
     expect(hasCabinCheckIn("escuna")).toBe(true);
-    expect(hasCabinCheckIn("arraial")).toBe(false);
+    for (const key of ["cabofrio", "jardineira", "catamara", "arraial"]) {
+      expect(hasCabinCheckIn(key)).toBe(false);
+    }
+    expect(hasCabinCheckIn(undefined, ["catamara", "cabofrio", "jardineira", "arraial"])).toBe(false);
     expect(hasCabinCheckIn("lancha")).toBe(false);
     expect(hasCabinCheckIn(undefined, ["arraial", "lancha"])).toBe(false);
     expect(hasCabinCheckIn(undefined, ["escuna", "arraial"])).toBe(true);
@@ -36,6 +39,12 @@ describe("Cabine 03", () => {
       expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", expect.stringContaining("Reserva%20de%20teste"));
     },
   );
+
+  it("identifica o trecho com check-in em um pacote misto", () => {
+    render(<SummaryOutput text="Reserva de teste" rows={[]} tourTitle="Pacote misto" lang="pt" cabinCheckIn cabinTourNames={["Passeio de Escuna"]} onReset={vi.fn()} />);
+    const route = screen.getByRole("link", { name: "Como chegar à Cabine 03" });
+    expect(within(route.parentElement!).getByText("Passeio de Escuna")).toBeInTheDocument();
+  });
 
   it("não apresenta a cabine no resumo de passeio com outro check-in", () => {
     render(<SummaryOutput text="Reserva de teste" rows={[]} tourTitle="Arraial" lang="pt" onReset={vi.fn()} />);

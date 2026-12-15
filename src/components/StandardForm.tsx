@@ -207,6 +207,9 @@ export const StandardForm = ({
   const [pax, setPax] = useState(initialDraft?.pax ?? "");
   const passengerCount = Math.min(100, Math.max(0, Math.floor(Number(pax) || 0)));
   const cabinCheckIn = hasCabinCheckIn(tourKey, packageTourKeys);
+  const mixedCabinTours = cabinCheckIn && packageTourKeys?.some((key) => !hasCabinCheckIn(key))
+    ? [...new Set(packageTourKeys)].filter((key) => hasCabinCheckIn(key)) as TourKey[]
+    : [];
   const diving = tourKey === "mergulho" || !!packageTourKeys?.includes("mergulho");
   const passengerLabels = {
     pt: ["Nome do responsável", "Nome do adulto", "Nome da criança", "Tamanho da roupa", "Número do calçado"],
@@ -729,7 +732,7 @@ export const StandardForm = ({
     if (cabinCheckIn) {
       lines.push(
         "",
-        `📍 Local do Check-in: ${CABIN_ADDRESS}.`,
+        `📍 Local do Check-in${mixedCabinTours.length ? ` (${mixedCabinTours.map((key) => getTour(key, "pt").title).join(" / ")})` : ""}: ${CABIN_ADDRESS}.`,
         `🕐 Horário do Check-in: até às ${CABIN_CHECK_IN_DEADLINE}. Falar com Nathan ou Mary.`,
       );
     }
@@ -910,7 +913,7 @@ export const StandardForm = ({
         {!adminOn && <PromoBanner lang={lang} tourKey={tourKey} />}
         <div>
           <PageShell title={title} lang={lang} onLangChange={onLangChange} onBack={onBack} backgroundImage={backgroundImage} wide step={3} heading={BOOKING_COPY[lang].reviewTitle} subheading={BOOKING_COPY[lang].reviewSubtitle} showPublicHeader={!adminOn}>
-            <SummaryOutput text={output.text} rows={output.rows} cabinCheckIn={cabinCheckIn} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
+            <SummaryOutput text={output.text} rows={output.rows} cabinCheckIn={cabinCheckIn} cabinTourNames={mixedCabinTours.map((key) => getTour(key, lang).title)} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
           </PageShell>
         </div>
       </>
