@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, MapPin, MessageCircle } from "lucide-react";
+import { CabinRoute } from "@/components/CabinRoute";
 import { PublicSiteHeader } from "@/components/PublicSiteHeader";
 import { loadLang, saveLang, type Lang } from "@/lib/i18n";
 import { getCachedConfig } from "@/lib/cmsCache";
@@ -92,9 +93,12 @@ const SobreNos = () => {
             </article>
           </section>
 
-          <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
-            <MessageCircle className="h-4 w-4" aria-hidden="true" /> {text.contact}
-          </a>
+          <div className="mt-6 max-w-xl space-y-3">
+            <CabinRoute lang={lang} />
+            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-100 hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+              <MessageCircle className="h-4 w-4" aria-hidden="true" /> {text.contact}
+            </a>
+          </div>
         </div>
       </div>
     </main>

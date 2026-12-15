@@ -1,0 +1,72 @@
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it, vi } from "vitest";
+import { SummaryOutput } from "@/components/SummaryOutput";
+import { ReservasSection } from "@/components/admin/sections/ReservasSection";
+import { CABIN_ROUTE_URL, GOOGLE_REVIEW_URL, googleReviewWhatsApp, hasCabinCheckIn } from "@/lib/onixGoogle";
+import SobreNos from "@/pages/SobreNos";
+import { saveLang } from "@/lib/i18n";
+
+vi.mock("@/components/PublicSiteHeader", () => ({ PublicSiteHeader: () => null }));
+vi.mock("@/lib/cmsCache", () => ({ getCachedConfig: () => undefined }));
+vi.mock("@/lib/db", () => ({
+  fetchReservas: vi.fn().mockResolvedValue([
+    { id: "1", nome: "Cliente Teste", telefone: "5522991234567", status: "concluida", data_viagem: "2026-01-07", destino: "Escuna" },
+    { id: "2", nome: "Outro Teste", telefone: "5522991234568", status: "pendente", data_viagem: "2026-01-07", destino: "Escuna" },
+  ]),
+  updateReservaStatus: vi.fn(),
+}));
+
+describe("Cabine 03", () => {
+  it("aplica as exceções individuais e as de pacotes", () => {
+    expect(hasCabinCheckIn("escuna")).toBe(true);
+    expect(hasCabinCheckIn("arraial")).toBe(false);
+    expect(hasCabinCheckIn("lancha")).toBe(false);
+    expect(hasCabinCheckIn(undefined, ["arraial", "lancha"])).toBe(false);
+    expect(hasCabinCheckIn(undefined, ["escuna", "arraial"])).toBe(true);
+    expect(hasCabinCheckIn("tour-desconhecido")).toBe(false);
+  });
+
+  it.each([["pt", "Como chegar à Cabine 03"], ["es", "Cómo llegar a la Cabine 03"]] as const)(
+    "mostra rota e 11h20 no resumo em %s e mantém o WhatsApp",
+    (lang, name) => {
+      render(<SummaryOutput text="Reserva de teste" rows={[]} tourTitle="Escuna" lang={lang} cabinCheckIn onReset={vi.fn()} />);
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", CABIN_ROUTE_URL);
+      expect(screen.getByText(/11h20/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", expect.stringContaining("Reserva%20de%20teste"));
+    },
+  );
+
+  it("não apresenta a cabine no resumo de passeio com outro check-in", () => {
+    render(<SummaryOutput text="Reserva de teste" rows={[]} tourTitle="Arraial" lang="pt" onReset={vi.fn()} />);
+    expect(screen.queryByText(/Cabine 03/)).not.toBeInTheDocument();
+  });
+
+  it("oferece rota junto ao botão de contato em Sobre nós", () => {
+    saveLang("pt");
+    render(<MemoryRouter><SobreNos /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Como chegar à Cabine 03" })).toHaveAttribute("href", CABIN_ROUTE_URL);
+    expect(screen.getByRole("link", { name: "Falar com a equipe" })).toBeInTheDocument();
+  });
+});
+
+describe("pedido manual de avaliação no ADM", () => {
+  it("não oferece o link para passeio futuro em Búzios, pendente ou sem número", () => {
+    const now = new Date("2026-12-16T01:00:00Z"); // 15/12 em Búzios
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-16", true, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", false, now)).toBeNull();
+    expect(googleReviewWhatsApp("", "2026-12-15", true, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", null, true, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", true, now)).not.toBeNull();
+  });
+
+  it("mostra o link na reserva concluída e abre o rascunho com o endereço oficial", async () => {
+    render(<ReservasSection />);
+    const action = await screen.findByRole("link", { name: "Pedir avaliação no Google" });
+    const url = new URL(action.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://wa.me/5522991234567");
+    expect(url.searchParams.get("text")).toContain(GOOGLE_REVIEW_URL);
+    const pending = screen.getByText("Outro").closest("tr")!;
+    expect(within(pending).queryByRole("link")).not.toBeInTheDocument();
+  });
+});

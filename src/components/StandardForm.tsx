@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PageShell } from "./PageShell";
 import { PaymentMethodCards } from "@/components/PaymentMethodCards";
 import { SummaryOutput } from "./SummaryOutput";
+import { CABIN_ADDRESS, CABIN_CHECK_IN_DEADLINE, hasCabinCheckIn } from "@/lib/onixGoogle";
 import { PhoneInput, PhoneValue, fullPhone } from "./PhoneInput";
 import { toast } from "sonner";
 import { TourDatePicker } from "./TourDatePicker";
@@ -205,6 +206,7 @@ export const StandardForm = ({
   const [phone, setPhone] = useState<PhoneValue>(initialDraft?.phone ?? { ddi: "+55", number: "" });
   const [pax, setPax] = useState(initialDraft?.pax ?? "");
   const passengerCount = Math.min(100, Math.max(0, Math.floor(Number(pax) || 0)));
+  const cabinCheckIn = hasCabinCheckIn(tourKey, packageTourKeys);
   const diving = tourKey === "mergulho" || !!packageTourKeys?.includes("mergulho");
   const passengerLabels = {
     pt: ["Nome do responsável", "Nome do adulto", "Nome da criança", "Tamanho da roupa", "Número do calçado"],
@@ -670,13 +672,10 @@ export const StandardForm = ({
       }
       if (item.kind === "total") rows.push({ label: LABELS[lang].totalDue, value: formatBRL(item.amount) });
     }
-    rows.push({ label: lang === "pt" ? "Local Check-in" : "Check-in" , value: "Praça Santos Dummont, Cabine 03 - Búzios/RJ" });
-    rows.push({ label: lang === "pt" ? "Horário Check-in" : "Check-in time", value: "Até 11:30 — falar com Nathan ou Mary" });
 
     // ===== Mensagem WhatsApp: estrutura e rótulos SEMPRE em português =====
     // Dados digitados pelo cliente permanecem exatamente como inseridos.
     const msgTitle = titlePt || (tourKey ? getTour(tourKey, "pt").title : title);
-    const noCheckin = tourKey === "arraial" || tourKey === "lancha";
     const lines = [`🚤 NOVA RESERVA — ${msgTitle}`];
     if (isPackage && packageTourNames?.length) {
       lines.push(`Passeios incluídos: ${packageTourNames.join(" & ")}.`);
@@ -727,11 +726,11 @@ export const StandardForm = ({
       }
     }
     lines.push(`💳 Forma de pagamento: ${PAYMENT_PT[payment as PaymentMethod]}`);
-    if (!noCheckin) {
+    if (cabinCheckIn) {
       lines.push(
         "",
-        "📍 Local do Check-in: Praça Santos Dummont, Cabine de Passeios Número 03 - Armação dos Búzios - RJ.",
-        "🕐 Horário do Check-in: até às 11:20 da manhã. Falar com Nathan ou Mary.",
+        `📍 Local do Check-in: ${CABIN_ADDRESS}.`,
+        `🕐 Horário do Check-in: até às ${CABIN_CHECK_IN_DEADLINE}. Falar com Nathan ou Mary.`,
       );
     }
     const messageBase = lines.join("\n");
@@ -911,7 +910,7 @@ export const StandardForm = ({
         {!adminOn && <PromoBanner lang={lang} tourKey={tourKey} />}
         <div>
           <PageShell title={title} lang={lang} onLangChange={onLangChange} onBack={onBack} backgroundImage={backgroundImage} wide step={3} heading={BOOKING_COPY[lang].reviewTitle} subheading={BOOKING_COPY[lang].reviewSubtitle} showPublicHeader={!adminOn}>
-            <SummaryOutput text={output.text} rows={output.rows} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
+            <SummaryOutput text={output.text} rows={output.rows} cabinCheckIn={cabinCheckIn} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
           </PageShell>
         </div>
       </>

@@ -3,6 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button";
 import { RefreshCw, CalendarCheck2, CheckCircle2, Clock } from "lucide-react";
 import { fetchReservas, updateReservaStatus, type Reserva } from "@/lib/db";
+import { googleReviewWhatsApp } from "@/lib/onixGoogle";
 import { getFirstName } from "@/lib/firstName";
 import { toast } from "sonner";
 
@@ -68,17 +69,19 @@ export const ReservasSection = () => {
               <TableHead>Valor</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Aceite dos termos</TableHead>
+              <TableHead>Avaliação</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="py-6 text-center text-muted-foreground">
+                <TableCell colSpan={11} className="py-6 text-center text-muted-foreground">
                   <CalendarCheck2 className="mr-2 inline h-4 w-4" /> Nenhuma reserva ainda
                 </TableCell>
               </TableRow>
             ) : rows.map((reservation) => {
               const isDone = normalizeStatus(reservation.status) === "concluida";
+              const reviewUrl = googleReviewWhatsApp(reservation.telefone, reservation.data_viagem, isDone);
               return (
                 <TableRow key={reservation.id}>
                   <TableCell className="font-medium">{getFirstName(reservation.nome)}</TableCell>
@@ -122,6 +125,16 @@ export const ReservasSection = () => {
                       <div className="font-semibold text-turquoise">{reservation.terms_acceptance.version}</div>
                       <time dateTime={reservation.terms_acceptance.accepted_at}>{new Date(reservation.terms_acceptance.accepted_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} (Brasília)</time>
                     </> : "Sem registro / não aplicável"}
+                  </TableCell>
+                  <TableCell className="min-w-44 text-xs">
+                    {reviewUrl ? (
+                      <>
+                        <Button asChild variant="outline" size="sm" className="min-h-11 border-turquoise/40">
+                          <a href={reviewUrl} target="_blank" rel="noopener noreferrer">Pedir avaliação no Google</a>
+                        </Button>
+                        <p className="mt-1 text-muted-foreground">Abre o WhatsApp. Envie só após o passeio.</p>
+                      </>
+                    ) : "—"}
                   </TableCell>
                 </TableRow>
               );
