@@ -62,11 +62,16 @@ describe("Cabine 03", () => {
 describe("pedido manual de avaliação no ADM", () => {
   it("não oferece o link para passeio futuro em Búzios, pendente ou sem número", () => {
     const now = new Date("2026-12-16T01:00:00Z"); // 15/12 em Búzios
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-16", true, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", false, now)).toBeNull();
-    expect(googleReviewWhatsApp("", "2026-12-15", true, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", null, true, now)).toBeNull();
-    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", true, now)).not.toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-16", true, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", false, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("", "2026-12-15", true, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", null, true, undefined, now)).toBeNull();
+    expect(googleReviewWhatsApp("5522991234567", "2026-12-15", true, undefined, now)).not.toBeNull();
+  });
+
+  it("não deixa variável no cumprimento quando o nome está vazio", () => {
+    const url = googleReviewWhatsApp("5522991234567", "2026-01-07", true, "  ");
+    expect(new URL(url!).searchParams.get("text")).toMatch(/^Oi! 😊 Aqui é o Nathan/);
   });
 
   it("mostra o link na reserva concluída e abre o rascunho com o endereço oficial", async () => {
@@ -74,7 +79,19 @@ describe("pedido manual de avaliação no ADM", () => {
     const action = await screen.findByRole("link", { name: "Pedir avaliação no Google" });
     const url = new URL(action.getAttribute("href")!);
     expect(url.origin + url.pathname).toBe("https://wa.me/5522991234567");
-    expect(url.searchParams.get("text")).toContain(GOOGLE_REVIEW_URL);
+    const draft = url.searchParams.get("text");
+    expect(draft).toBe(
+      `Oi Cliente! 😊 Aqui é o Nathan, tudo bem?
+
+Queria saber como foi sua experiência com a gente! 🌊☀️
+
+Leva só 1 minutinho pra contar o que você achou.
+
+👉 AVALIE AQUI:
+${GOOGLE_REVIEW_URL}
+
+Valeu por confiar na gente! ❤️`,
+    );
     const pending = screen.getByText("Outro").closest("tr")!;
     expect(within(pending).queryByRole("link")).not.toBeInTheDocument();
   });
