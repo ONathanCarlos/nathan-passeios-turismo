@@ -81,7 +81,7 @@ export const ReservasSection = () => {
               </TableRow>
             ) : rows.map((reservation) => {
               const isDone = normalizeStatus(reservation.status) === "concluida";
-              const reviewUrl = googleReviewWhatsApp(reservation.telefone, reservation.data_viagem, isDone);
+              const reviewUrl = googleReviewWhatsApp(reservation.telefone, reservation.data_viagem, isDone, reservation.nome);
               return (
                 <TableRow key={reservation.id}>
                   <TableCell className="font-medium">{getFirstName(reservation.nome)}</TableCell>
