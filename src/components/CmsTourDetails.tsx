@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, Clock, MapPin, Users } from "lucide-react";
 import type { CmsTour } from "@/lib/cms";
 import { pickLang } from "@/lib/cms";
@@ -33,13 +31,12 @@ const cleanDescription = (text: string) => text
   .replace(/[ \t]+([,.;!?])/g, "$1")
   .trim();
 
-export function CmsTourDetails({ tour, lang, onLangChange, onBack }: {
+export function CmsTourDetails({ tour, lang, onLangChange, onBack, bookingOpen, onBook, onBookingBack }: {
   tour: CmsTour; lang: Lang; onLangChange: (l: Lang) => void; onBack: () => void;
+  bookingOpen: boolean; onBook: () => void; onBookingBack: () => void;
 }) {
   const t = dict[lang];
   const copy = COPY[lang];
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [bookingOpen, setBookingOpen] = useState(() => searchParams.get("reservar") === "1");
   const title = pickLang(tour, "nome", lang) || tour.nome_pt;
   const desc = cleanDescription(pickLang(tour, "descricao", lang));
   const images = [tour.imagem_url, ...tour.gallery_imagens].filter((url): url is string => !!url);
@@ -59,10 +56,7 @@ export function CmsTourDetails({ tour, lang, onLangChange, onBack }: {
         tour={tour}
         lang={lang}
         onLangChange={onLangChange}
-        onBack={() => {
-          setBookingOpen(false);
-          if (searchParams.has("reservar")) setSearchParams({}, { replace: true });
-        }}
+        onBack={onBookingBack}
       />
     );
   }
@@ -74,7 +68,7 @@ export function CmsTourDetails({ tour, lang, onLangChange, onBack }: {
       </span>
     );
     return lunch ? (
-      <button type="button" onClick={() => setBookingOpen(true)} className="w-full">
+      <button type="button" onClick={onBook} className="w-full">
         {content}
       </button>
     ) : (

@@ -110,6 +110,8 @@ const App = () => (
               <Route path="/passeios" element={<Index />} />
               <Route path="/passeios/:tourKey" element={<Index />} />
               <Route path="/passeios/:tourKey/:promoCode" element={<Index />} />
+              <Route path="/passeios/:tourKey/reserva" element={<Index bookingRoute />} />
+              <Route path="/passeios/:tourKey/:promoCode/reserva" element={<Index bookingRoute />} />
               <Route path="/pacotes" element={<Pacotes />} />
               <Route path="/pacotes/:key" element={<PacoteDetalhes />} />
               <Route path="/sobre-nos" element={<SobreNos />} />
