@@ -9,7 +9,7 @@ import { PAYMENT_PRICE_LABELS } from "@/lib/paymentPricing";
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
 import { TourKey } from "@/lib/tours";
 import { ArrowRight, Sparkles, Tag } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { TourBadge, UrgencyTag } from "@/components/TourBadge";
 import { PageTransition } from "@/components/PageTransition";
 import { PromoBanner } from "@/components/PromoBanner";
@@ -118,24 +118,22 @@ const cleanTourDescription = (description: string) => description
 
 
 
-const serialize = (s: Screen): string => (typeof s === "string" ? s : `details-${s.details}`);
-const deserialize = (s: string): Screen => {
-  if (s === "menu") return "menu";
-  if (s.startsWith("details-")) return { details: s.slice(8) as TourKey };
-  return s as FormScreen;
-};
-
 const isTourKey = (value: string | undefined): value is TourKey =>
   !!value && ["escuna", "arraial", "buggy", "cabofrio", "jardineira", "catamara", "mergulho", "lancha"].includes(value);
 
-const Index = () => {
+const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
   const routeNavigate = useNavigate();
-  const { tourKey: routeTourKey } = useParams<{ tourKey?: string }>();
+  const location = useLocation();
+  const { tourKey: routeTourKey, promoCode } = useParams<{ tourKey?: string; promoCode?: string }>();
+  const searchParams = new URLSearchParams(location.search);
+  const bookingOpen = bookingRoute || searchParams.get("reservar") === "1";
   const routeDetailKey = isTourKey(routeTourKey) ? routeTourKey : null;
   const [filter, setFilter] = useState<CatalogFilter>("all");
   const [lang, setLangState] = useState<Lang>(() => loadLang());
   const setLang = (l: Lang) => { saveLang(l); setLangState(l); };
-  const [screen, setScreen] = useState<Screen>(() => routeDetailKey ? { details: routeDetailKey } : "menu");
+  const screen: Screen = routeDetailKey
+    ? (bookingOpen ? `form-${routeDetailKey}` : { details: routeDetailKey })
+    : "menu";
   const [, setCmsPriceVersion] = useState(0);
   const t = dict[lang];
   // Modo admin tem prioridade absoluta: oculta banners promocionais e modal QR.
@@ -145,47 +143,26 @@ const Index = () => {
   useEffect(() => subscribeCmsCache(() => setCmsPriceVersion((version) => version + 1)), []);
   const { data: cmsTours } = useTours(true);
 
-  // Always open the tours page at the top (ignore scroll kept from the previous page)
   useEffect(() => {
-    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, []);
+  }, [location.pathname, bookingOpen]);
 
-  // Browser/Android back-button support via history API
-  useEffect(() => {
-    if (!window.history.state || !window.history.state.screen) {
-      window.history.replaceState({ screen: "menu" }, "");
-    }
-    const onPop = (e: PopStateEvent) => {
-      const code = e.state?.screen ?? "menu";
-      runNavigationTransition(() => setScreen(deserialize(code)));
-      // Reset scroll on back/forward navigation
-      requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "auto" }));
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-
-  useEffect(() => {
-    setScreen(routeDetailKey ? { details: routeDetailKey } : "menu");
-  }, [routeDetailKey]);
-
-  const navigate = (next: Screen) => {
-    window.history.pushState({ screen: serialize(next) }, "");
-    runNavigationTransition(() => setScreen(next));
-    // Always start the next page from the top
-    requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "auto" }));
+  const tourPath = (key: string) => `/passeios/${encodeURIComponent(key)}${key === routeTourKey && promoCode ? `/${encodeURIComponent(promoCode)}` : ""}`;
+  const moveTour = (pathname: string, replace = false, fromDetails = false) => {
+    searchParams.delete("reservar");
+    const query = searchParams.toString();
+    runNavigationTransition(() => routeNavigate({ pathname, search: query ? `?${query}` : "", hash: location.hash }, { replace, state: { fromDetails } }));
   };
-
   const back = () => {
-    if (typeof screen === "object" && "details" in screen) {
-      routeNavigate("/passeios");
+    if (bookingOpen && routeTourKey) {
+      if (location.state?.fromDetails) routeNavigate(-1);
+      else moveTour(tourPath(routeTourKey), true);
       return;
     }
-    window.history.back();
+    routeNavigate("/passeios");
   };
   const openDetails = (key: TourKey) => routeNavigate(`/passeios/${key}`);
-  const openForm = (key: TourKey) => navigate(`form-${key}` as FormScreen);
+  const openForm = (key: string) => moveTour(`${tourPath(key)}/reserva`, false, key === routeTourKey && !bookingOpen);
 
   // Passeio criado somente no CMS (sem regras especiais de reserva)
   const cmsOnlyTour = routeTourKey && !isTourKey(routeTourKey)
@@ -194,7 +171,7 @@ const Index = () => {
   if (cmsOnlyTour) {
     return (
       <PageTransition key={`cms-${cmsOnlyTour.key}`}>
-        <CmsTourDetails tour={cmsOnlyTour} lang={lang} onLangChange={setLang} onBack={() => routeNavigate("/passeios")} />
+        <CmsTourDetails tour={cmsOnlyTour} lang={lang} onLangChange={setLang} onBack={() => routeNavigate("/passeios")} bookingOpen={bookingOpen} onBook={() => openForm(cmsOnlyTour.key)} onBookingBack={back} />
       </PageTransition>
     );
   }
@@ -493,7 +470,7 @@ const Index = () => {
                         {t.viewDetails}
                       </button>
                       {isLunchCmsTour(c) ? (
-                      <button type="button" onClick={() => routeNavigate(`/passeios/${c.key}?reservar=1`)} className="rgb-border block w-full" aria-label={`${t.bookNowBtn} — ${title}`}>
+                      <button type="button" onClick={() => openForm(c.key)} className="rgb-border block w-full" aria-label={`${t.bookNowBtn} — ${title}`}>
                           <span className="flex min-h-10 items-center justify-center gap-1 rounded-[0.65rem] bg-gradient-to-r from-turquoise to-[#24b7b5] px-2 py-2 text-xs font-bold text-night transition-all hover:brightness-110 sm:text-sm">{t.bookNowBtn}<ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /></span>
                         </button>
                       ) : (

@@ -24,7 +24,7 @@ const TOUR_QR_KEYS = new Set([
 ]);
 
 const parseTourQrPath = (pathname: string) => {
-  const match = /^\/passeios\/([a-z0-9-]+)\/qr(5|10)$/i.exec(pathname);
+  const match = /^\/passeios\/([a-z0-9-]+)\/qr(5|10)(?:\/reserva)?\/?$/i.exec(pathname);
   if (!match) return null;
   const tourKey = match[1].toLowerCase();
   if (!TOUR_QR_KEYS.has(tourKey)) return null;

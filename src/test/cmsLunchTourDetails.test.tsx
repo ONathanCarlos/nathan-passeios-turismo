@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -12,11 +13,17 @@ const lunchTour: CmsTour = {
   local_saida: null, info_adicional: null, observacoes: null, badge: null, urgencia: null,
 };
 
+const LunchScreen = ({ initialBooking = false }: { initialBooking?: boolean }) => {
+  const [bookingOpen, setBookingOpen] = useState(initialBooking);
+  return <CmsTourDetails tour={lunchTour} lang="pt" onLangChange={vi.fn()} onBack={vi.fn()}
+    bookingOpen={bookingOpen} onBook={() => setBookingOpen(true)} onBookingBack={() => setBookingOpen(false)} />;
+};
+
 describe("CMS lunch tour details", () => {
   it("opens the special booking form from the reserve button", () => {
     render(
       <MemoryRouter>
-        <CmsTourDetails tour={lunchTour} lang="pt" onLangChange={vi.fn()} onBack={vi.fn()} />
+        <LunchScreen />
       </MemoryRouter>,
     );
 
@@ -26,10 +33,10 @@ describe("CMS lunch tour details", () => {
     expect(screen.getByText("Forma de pagamento")).toBeInTheDocument();
   });
 
-  it("opens directly when the CMS card links to the booking query parameter", () => {
+  it("renders the lunch form when the route requests booking", () => {
     render(
       <MemoryRouter initialEntries={["/passeios/almoco?reservar=1"]}>
-        <CmsTourDetails tour={lunchTour} lang="pt" onLangChange={vi.fn()} onBack={vi.fn()} />
+        <LunchScreen initialBooking />
       </MemoryRouter>,
     );
 
