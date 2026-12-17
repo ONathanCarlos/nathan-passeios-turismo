@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   public: {
     Tables: {
       avaliacoes: {
@@ -37,7 +32,6 @@ export type Database = {
           status_admin: string
           status_publicacao: string
         }
-        ComputedFields: never
         Insert: {
           autorizacao_publicacao: boolean
           autorizado_em: string
@@ -109,10 +103,9 @@ export type Database = {
           request_id: string
           reserva_id: string | null
           reserva_reference: string | null
-          tour_keys: NonNullable<Json>
+          tour_keys: Json
           version: string
         }
-        ComputedFields: never
         Insert: {
           accepted_at?: string
           context: string
@@ -122,7 +115,7 @@ export type Database = {
           request_id: string
           reserva_id?: string | null
           reserva_reference?: string | null
-          tour_keys: NonNullable<Json>
+          tour_keys: Json
           version: string
         }
         Update: {
@@ -134,7 +127,7 @@ export type Database = {
           request_id?: string
           reserva_id?: string | null
           reserva_reference?: string | null
-          tour_keys?: NonNullable<Json>
+          tour_keys?: Json
           version?: string
         }
         Relationships: [
@@ -161,7 +154,6 @@ export type Database = {
           created_at: string
           version: string
         }
-        ComputedFields: never
         Insert: {
           content: string
           content_sha256: string
@@ -184,7 +176,6 @@ export type Database = {
           valor: string | null
           valor_jsonb: Json | null
         }
-        ComputedFields: never
         Insert: {
           chave: string
           descricao?: string | null
@@ -211,7 +202,6 @@ export type Database = {
           token_hash: string
           usado_em: string | null
         }
-        ComputedFields: never
         Insert: {
           codigo_curto?: string | null
           criado_em?: string
@@ -253,7 +243,6 @@ export type Database = {
           usado: boolean
           usado_em: string | null
         }
-        ComputedFields: never
         Insert: {
           codigo: string
           created_at?: string
@@ -296,7 +285,6 @@ export type Database = {
           texto_pt: string | null
           updated_at: string
         }
-        ComputedFields: never
         Insert: {
           ativo?: boolean
           avatar_url?: string | null
@@ -355,7 +343,6 @@ export type Database = {
           titulo_pt: string | null
           updated_at: string
         }
-        ComputedFields: never
         Insert: {
           ativo?: boolean
           created_at?: string
@@ -417,7 +404,6 @@ export type Database = {
           origem: string | null
           telefone: string
         }
-        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -458,7 +444,6 @@ export type Database = {
           titulo_pt: string | null
           updated_at: string
         }
-        ComputedFields: never
         Insert: {
           ativo?: boolean
           codigo?: string | null
@@ -515,7 +500,6 @@ export type Database = {
           window_count: number
           window_started_at: string
         }
-        ComputedFields: never
         Insert: {
           auth: string
           endpoint: string
@@ -569,7 +553,6 @@ export type Database = {
           urgencia: string | null
           video_url: string | null
         }
-        ComputedFields: never
         Insert: {
           ativo?: boolean
           badge?: string | null
@@ -642,7 +625,6 @@ export type Database = {
           template_version: number
           tour_key: string
         }
-        ComputedFields: never
         Insert: {
           codigo_passeio: string
           criado_em?: string
@@ -687,7 +669,6 @@ export type Database = {
           revogado_em: string | null
           token_hash: string
         }
-        ComputedFields: never
         Insert: {
           criado_em?: string
           emissao_id: string
@@ -731,7 +712,6 @@ export type Database = {
           template_version: number
           total_pessoas: number
         }
-        ComputedFields: never
         Insert: {
           atualizado_em?: string
           codigo_numero?: number | null
@@ -793,7 +773,6 @@ export type Database = {
           valor_com_desconto: number | null
           valor_original: number | null
         }
-        ComputedFields: never
         Insert: {
           created_at?: string
           cupom_aplicado?: string | null
@@ -824,6 +803,62 @@ export type Database = {
         }
         Relationships: []
       }
+      reservation_seat_confirmations: {
+        Row: {
+          adults: number
+          children: number
+          confirmed_at: string
+          reservation_id: string
+          tour_key: string
+          travel_date: string
+        }
+        Insert: {
+          adults: number
+          children: number
+          confirmed_at?: string
+          reservation_id: string
+          tour_key: string
+          travel_date: string
+        }
+        Update: {
+          adults?: number
+          children?: number
+          confirmed_at?: string
+          reservation_id?: string
+          tour_key?: string
+          travel_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reservation_seat_confirmations_reservation_id_fkey"
+            columns: ["reservation_id"]
+            isOneToOne: false
+            referencedRelation: "reservas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tour_day_occupancy: {
+        Row: {
+          external_seats: number
+          reviewed_at: string
+          tour_key: string
+          travel_date: string
+        }
+        Insert: {
+          external_seats?: number
+          reviewed_at?: string
+          tour_key: string
+          travel_date: string
+        }
+        Update: {
+          external_seats?: number
+          reviewed_at?: string
+          tour_key?: string
+          travel_date?: string
+        }
+        Relationships: []
+      }
       tours: {
         Row: {
           ativo: boolean
@@ -837,7 +872,7 @@ export type Database = {
           descricao_pt: string | null
           destaque: boolean
           duracao: string | null
-          gallery_imagens: NonNullable<Json>
+          gallery_imagens: Json
           horario: string | null
           id: string
           imagem_url: string | null
@@ -857,7 +892,6 @@ export type Database = {
           video_2_url: string | null
           video_url: string | null
         }
-        ComputedFields: never
         Insert: {
           ativo?: boolean
           badge?: string | null
@@ -870,7 +904,7 @@ export type Database = {
           descricao_pt?: string | null
           destaque?: boolean
           duracao?: string | null
-          gallery_imagens?: NonNullable<Json>
+          gallery_imagens?: Json
           horario?: string | null
           id?: string
           imagem_url?: string | null
@@ -902,7 +936,7 @@ export type Database = {
           descricao_pt?: string | null
           destaque?: boolean
           duracao?: string | null
-          gallery_imagens?: NonNullable<Json>
+          gallery_imagens?: Json
           horario?: string | null
           id?: string
           imagem_url?: string | null
@@ -936,6 +970,17 @@ export type Database = {
           endpoint: string
           p256dh: string
         }[]
+      }
+      confirm_reservation_seats: {
+        Args: {
+          p_adults: number
+          p_children: number
+          p_confirm: boolean
+          p_date: string
+          p_id: string
+          p_key: string
+        }
+        Returns: undefined
       }
       create_reserva_voucher_request: {
         Args: {
@@ -981,6 +1026,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      set_tour_day_occupancy: {
+        Args: { p_date: string; p_key: string; p_seats: number }
+        Returns: undefined
+      }
+      tour_day_availability: { Args: { p_date: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never
@@ -1113,3 +1163,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+

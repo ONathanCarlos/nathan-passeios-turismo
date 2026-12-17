@@ -1,3 +1,4 @@
+import { isTravelDate, isCountedTour } from "../_shared/tourAvailability.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -87,6 +88,32 @@ Deno.serve(async (req) => {
     // Toda ação exige token de admin válido
     if (!(await verifyToken(token))) {
       return json({ ok: false, error: "unauthorized" }, 401);
+    }
+
+    if (action === "availability_components") {
+      if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) return json({ok:false,error:"invalid_input"},400);
+      const {data: issues,error} = await supabase.from("reserva_voucher_emissoes").select("id").eq("reserva_id",body.id).eq("status","issued");
+      if(error) return json({ok:false,error:"db_error"},500);
+      const ids=(issues||[]).map(i=>i.id);
+      if(!ids.length) return json({ok:true,components:[]});
+      const {data: items,error: itemError}=await supabase.from("reserva_passeios").select("tour_key,data_viagem").in("emissao_id",ids);
+      if(itemError) return json({ok:false,error:"db_error"},500);
+      const {data: confirmations,error: confirmationError}=await supabase.from("reservation_seat_confirmations").select("tour_key,travel_date,adults,children").eq("reservation_id",body.id);
+      if(confirmationError) return json({ok:false,error:"db_error"},500);
+      return json({ok:true,components:items,confirmations});
+    }
+    if(action === "review_day_occupancy" || action === "confirm_seats") {
+      if(!isCountedTour(body.tour_key) || !isTravelDate(body.date)) return json({ok:false,error:"invalid_input"},400);
+      let result;
+      if(action === "review_day_occupancy") {
+        if(!Number.isInteger(body.seats)||body.seats<0||body.seats>500) return json({ok:false,error:"invalid_input"},400);
+        result=await supabase.rpc("set_tour_day_occupancy",{p_key:body.tour_key,p_date:body.date,p_seats:body.seats});
+      } else {
+        if(typeof body.id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.id)||typeof body.confirm!=="boolean"||!Number.isInteger(body.adults)||!Number.isInteger(body.children)||body.adults<0||body.children<0||body.adults+body.children>500) return json({ok:false,error:"invalid_input"},400);
+        result=await supabase.rpc("confirm_reservation_seats",{p_id:body.id,p_key:body.tour_key,p_date:body.date,p_adults:body.adults,p_children:body.children,p_confirm:body.confirm});
+      }
+      if(result.error) return json({ok:false,error:"confirmation_refused",detail:result.error.message},409);
+      return json({ok:true});
     }
 
     const limit = Math.max(1, Math.min(1000, Number(body?.limit) || 100));

@@ -1,3 +1,4 @@
+import { DateOccupancyAdmin } from "../DateOccupancyAdmin";
 import { useEffect, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ export const ReservasSection = () => {
         </Button>
       </div>
       <AdminPushPilot />
+      <DateOccupancyAdmin />
+      <p className="text-xs text-muted-foreground">Vagas: confirme cada componente explicitamente. Status antigo ou atendimento concluído não comprova embarque.</p>
       <div className="glass-card overflow-x-auto rounded-xl p-2">
         <Table>
           <TableHeader>
@@ -99,7 +102,7 @@ export const ReservasSection = () => {
                     </div>
                   </TableCell>
                   <TableCell className="text-xs">{reservation.data_viagem || "—"}</TableCell>
-                  <TableCell className="text-xs">{reservation.passageiros ?? "—"}</TableCell>
+                  <TableCell className="text-xs">{reservation.passageiros ?? "—"}<DateOccupancyAdmin reservationId={reservation.id} onSaved={()=>void load()} /></TableCell>
                   <TableCell className="font-mono text-xs">{reservation.cupom_aplicado || "—"}</TableCell>
                   <TableCell className="text-xs">
                     {reservation.valor_com_desconto != null

@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { SummaryOutput } from "@/components/SummaryOutput";
 import { ReservasSection } from "@/components/admin/sections/ReservasSection";
@@ -97,7 +98,7 @@ describe("pedido manual de avaliação no ADM", () => {
   });
 
   it("mostra o link na reserva concluída e abre o rascunho com o endereço oficial", async () => {
-    render(<ReservasSection />);
+    render(<QueryClientProvider client={new QueryClient()}><ReservasSection /></QueryClientProvider>);
     const action = await screen.findByRole("link", { name: "Pedir avaliação no Google" });
     const url = new URL(action.getAttribute("href")!);
     expect(url.origin + url.pathname).toBe("https://wa.me/5522991234567");

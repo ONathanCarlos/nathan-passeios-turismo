@@ -78,6 +78,13 @@
       "when": 1797510623296,
       "tag": "0010_android_booking_push_first_name",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797516877624,
+      "tag": "0011_tour_date_availability",
+      "breakpoints": true
     }
   ]
 }

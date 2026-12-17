@@ -1,3 +1,4 @@
+import { AvailabilityDateSelector, TourAvailability, useAvailabilityDate } from "@/components/TourAvailability";
 import { useEffect, useState } from "react";
 import { Lang, dict, loadLang, saveLang } from "@/lib/i18n";
 import { PublicSiteHeader } from "@/components/PublicSiteHeader";
@@ -123,6 +124,7 @@ const isTourKey = (value: string | undefined): value is TourKey =>
 
 const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
   const routeNavigate = useNavigate();
+  const availability = useAvailabilityDate();
   const location = useLocation();
   const { tourKey: routeTourKey, promoCode } = useParams<{ tourKey?: string; promoCode?: string }>();
   const searchParams = new URLSearchParams(location.search);
@@ -161,7 +163,7 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
     }
     routeNavigate("/passeios");
   };
-  const openDetails = (key: TourKey) => routeNavigate(`/passeios/${key}`);
+  const openDetails = (key: TourKey) => routeNavigate(key === "lancha" ? `/passeios/${key}` : `/passeios/${key}?data=${availability.date}`);
   const openForm = (key: string) => moveTour(`${tourPath(key)}/reserva`, false, key === routeTourKey && !bookingOpen);
 
   // Passeio criado somente no CMS (sem regras especiais de reserva)
@@ -200,19 +202,19 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
   // Booking forms
   const formNode = (() => {
     if (screen === "form-escuna")
-      return <StandardForm tourKey="escuna" lang={lang} onLangChange={setLang} onBack={back} title={t.optEscuna} backgroundImage={escunaImg} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="escuna" lang={lang} onLangChange={setLang} onBack={back} title={t.optEscuna} backgroundImage={escunaImg} />;
     if (screen === "form-arraial")
-      return <StandardForm tourKey="arraial" lang={lang} onLangChange={setLang} onBack={back} title={t.optArraial} backgroundImage={arraialImg} requirePousada notice={t.noticeArraial} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="arraial" lang={lang} onLangChange={setLang} onBack={back} title={t.optArraial} backgroundImage={arraialImg} requirePousada notice={t.noticeArraial} />;
     if (screen === "form-buggy")
-      return <StandardForm tourKey="buggy" lang={lang} onLangChange={setLang} onBack={back} title={t.optBuggy} backgroundImage={buggyImg} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="buggy" lang={lang} onLangChange={setLang} onBack={back} title={t.optBuggy} backgroundImage={buggyImg} />;
     if (screen === "form-cabofrio")
-      return <StandardForm tourKey="cabofrio" lang={lang} onLangChange={setLang} onBack={back} title={t.optCaboFrio} backgroundImage={caboFrioImg} requirePousada notice={t.noticeCaboFrio} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="cabofrio" lang={lang} onLangChange={setLang} onBack={back} title={t.optCaboFrio} backgroundImage={caboFrioImg} requirePousada notice={t.noticeCaboFrio} />;
     if (screen === "form-catamara")
-      return <StandardForm tourKey="catamara" lang={lang} onLangChange={setLang} onBack={back} title={t.optCatamara} backgroundImage={catamaraImg} requireCpf notice={t.noticeCatamara} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="catamara" lang={lang} onLangChange={setLang} onBack={back} title={t.optCatamara} backgroundImage={catamaraImg} requireCpf notice={t.noticeCatamara} />;
     if (screen === "form-jardineira")
-      return <StandardForm tourKey="jardineira" lang={lang} onLangChange={setLang} onBack={back} title={t.optJardineira} backgroundImage={jardineiraImg} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="jardineira" lang={lang} onLangChange={setLang} onBack={back} title={t.optJardineira} backgroundImage={jardineiraImg} />;
     if (screen === "form-mergulho")
-      return <StandardForm tourKey="mergulho" lang={lang} onLangChange={setLang} onBack={back} title={t.optMergulho} backgroundImage={mergulhoImg} adultsOnly notice={t.adultsOnlyNotice} />;
+      return <StandardForm availabilityDate={searchParams.get("data") ?? undefined} onAvailabilityDateChange={availability.setDate} tourKey="mergulho" lang={lang} onLangChange={setLang} onBack={back} title={t.optMergulho} backgroundImage={mergulhoImg} adultsOnly notice={t.adultsOnlyNotice} />;
     if (screen === "form-lancha")
       return <StandardForm tourKey="lancha" lang={lang} onLangChange={setLang} onBack={back} title={t.optLancha} backgroundImage={lanchaImg} />;
     return null;
@@ -309,6 +311,7 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
             </div>
           </div>
 
+          <AvailabilityDateSelector date={availability.date} onChange={availability.setDate} lang={lang} />
           <div id="tour-catalog" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
             {visibleOptions.map((opt, i) => (
               <article
@@ -354,6 +357,7 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
                     )}
                   </div>
                   <h3 className="text-lg font-bold text-foreground leading-tight">{opt.title}</h3>
+                  <TourAvailability tourKey={opt.key} date={availability.date} lang={lang} />
                   <p className="mt-1.5 text-sm text-muted-foreground leading-snug flex-1">{cleanTourDescription(opt.desc)}</p>
 
                   {getCmsTourPriceStatus(opt.key) === "ready" ? (() => {

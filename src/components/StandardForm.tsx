@@ -1,3 +1,4 @@
+import { isTravelDate } from "@/lib/tourAvailability";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Lang, dict } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
@@ -156,6 +157,8 @@ interface Props {
   requirePousada?: boolean;
   /** tour key for price + coupon application */
   tourKey?: TourKey;
+  availabilityDate?: string;
+  onAvailabilityDateChange?: (date: string) => void;
   /** valor fixo de pacote promocional (R$). Cupons NÃO se aplicam. */
   packagePrice?: number;
   /** nome do passeio/pacote em português (usado na mensagem do WhatsApp) */
@@ -193,7 +196,7 @@ type PendingVoucherRequest = {
 export const StandardForm = ({
   lang, onLangChange, onBack, title, backgroundImage,
   adultsOnly = false, requireCpf = false, notice, requirePousada = false, tourKey,
-  packagePrice, titlePt, packageTourNames, packageTourKeys, bookingDraftId, packageKey,
+  packagePrice, titlePt, packageTourNames, packageTourKeys, bookingDraftId, packageKey, availabilityDate, onAvailabilityDateChange,
 }: Props) => {
   const isPackage = typeof packagePrice === "number";
   const t = dict[lang];
@@ -225,7 +228,7 @@ export const StandardForm = ({
       return next;
     });
   };
-  const [date, setDate] = useState<Date | undefined>(() => initialDraft ? dateFromLocalKey(initialDraft.date) : undefined);
+  const [date, setDate] = useState<Date | undefined>(() => isTravelDate(availabilityDate) ? dateFromLocalKey(availabilityDate) : initialDraft ? dateFromLocalKey(initialDraft.date) : undefined);
   const [pousada, setPousada] = useState(initialDraft?.pousada ?? "");
   const [room, setRoom] = useState(initialDraft?.room ?? "");
   const [address, setAddress] = useState(initialDraft?.address ?? "");
@@ -1077,7 +1080,7 @@ export const StandardForm = ({
             <TourDatePicker
               lang={lang}
               value={date}
-              onChange={(d) => { setDate(d); if (d) clearErr("date"); }}
+              onChange={(d) => { setDate(d); if (d) { clearErr("date"); onAvailabilityDateChange?.(localDateKey(d)); } }}
               error={errors.date}
               showCruiseDates={cruiseCalendarLinkVisible}
             />

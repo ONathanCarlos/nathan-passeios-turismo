@@ -1,3 +1,4 @@
+import { AvailabilityDateSelector, TourAvailability, useAvailabilityDate } from "@/components/TourAvailability";
 import { EscunaOperatorCard } from "@/components/Partners";
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertCircle, ArrowLeft, Check, Clock, ExternalLink, MapPin, Users } from "lucide-react";
@@ -79,6 +80,7 @@ const DETAIL_COPY: Record<Lang, {
 };
 
 export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embedded = false }: Props) => {
+  const availability = useAvailabilityDate(tourKey);
   const EMOJI_RE = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D]/gu;
   const cleanDescription = (text: string) => text.replace(EMOJI_RE, "").replace(/\s+/g, " ").replace(/\s+([,.;!?])/g, "$1").trim();
   const [qr, setQr] = useState(() => loadQrPromoForTour(tourKey));
@@ -135,6 +137,7 @@ export const TourDetails = ({ tourKey, lang, onLangChange, onBack, onBook, embed
             </div>
 
             <aside className="space-y-4 lg:sticky lg:top-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              {tourKey !== "lancha" && <div className="glass-card rounded-xl p-4"><AvailabilityDateSelector date={availability.date} onChange={availability.setDate} lang={lang} /><TourAvailability tourKey={tourKey} date={availability.date} lang={lang} /></div>}
               <section className="rounded-3xl border border-turquoise/20 bg-gradient-to-br from-[#102b3b] via-[#0b1f2d] to-[#071722] p-5 shadow-[0_22px_55px_rgba(0,0,0,.32)] sm:p-6">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   {COUPON_ELIGIBLE.has(tourKey) && (
