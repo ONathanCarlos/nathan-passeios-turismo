@@ -38,14 +38,20 @@ it("enrolls only after a tap on Android, sends a labeled test and removes the se
   const enable = await screen.findByRole("button", { name: "Receber notificações" });
   expect(permission).not.toHaveBeenCalled();
   fireEvent.click(enable);
-  fireEvent.click(await screen.findByRole("button", { name: "Enviar aviso de teste" }));
+  const showName = await screen.findByRole("checkbox", { name: /Mostrar primeiro nome/ });
+  expect(showName).not.toBeChecked();
+  fireEvent.click(showName);
+  expect(await screen.findByText("Primeiro nome ativado para este Chrome.")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: /Mostrar primeiro nome/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Enviar aviso de teste" }));
   await screen.findByText("Teste enviado ao Chrome.", { exact: false });
   fireEvent.click(screen.getByRole("button", { name: "Desativar neste Chrome" }));
   expect(await screen.findByText("Avisos desativados neste navegador.")).toBeInTheDocument();
   expect(register).toHaveBeenCalledWith("/onix-android-booking-sw.js", { scope: "/onix-android-booking/" });
   expect(invoke.mock.calls.map(([name, payload]) => [name, payload.body.action])).toEqual([
     ["admin-push-android", "config"], ["admin-push-android", "subscribe"],
-    ["admin-push-android", "test"], ["admin-push-android", "unsubscribe"],
+    ["admin-push-android", "name_preference"], ["admin-push-android", "test"], ["admin-push-android", "unsubscribe"],
   ]);
+  expect(invoke.mock.calls[2][1].body.showFirstName).toBe(true);
   expect(unsubscribe).toHaveBeenCalledTimes(1);
 });

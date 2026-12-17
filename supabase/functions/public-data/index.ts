@@ -186,6 +186,7 @@ Deno.serve(async (req) => {
             runtime.waitUntil(notifyAndroidAfterSave(
               Deno.env.get("SUPABASE_URL") || "",
               Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+              data.id,
             ).catch(() => console.warn("android_booking_notice_unavailable")));
           } catch {
             console.warn("android_booking_notice_background_unavailable");
