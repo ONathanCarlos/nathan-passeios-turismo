@@ -503,6 +503,40 @@ export type Database = {
         }
         Relationships: []
       }
+      onix_android_booking_push: {
+        Row: {
+          auth: string
+          endpoint: string
+          enrolled_at: string
+          last_event: string | null
+          p256dh: string
+          slot: number
+          window_count: number
+          window_started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          endpoint: string
+          enrolled_at?: string
+          last_event?: string | null
+          p256dh: string
+          slot?: number
+          window_count?: number
+          window_started_at?: string
+        }
+        Update: {
+          auth?: string
+          endpoint?: string
+          enrolled_at?: string
+          last_event?: string | null
+          p256dh?: string
+          slot?: number
+          window_count?: number
+          window_started_at?: string
+        }
+        Relationships: []
+      }
       pacotes: {
         Row: {
           ativo: boolean
@@ -892,6 +926,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_onix_android_booking_notice: {
+        Args: { event_id: string }
+        Returns: {
+          auth: string
+          endpoint: string
+          p256dh: string
+        }[]
+      }
       create_reserva_voucher_request: {
         Args: {
           p_cupom_aplicado: string

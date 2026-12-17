@@ -64,6 +64,13 @@
       "when": 1797036213272,
       "tag": "0008_rollback_booking_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797509855919,
+      "tag": "0009_android_booking_push",
+      "breakpoints": true
     }
   ]
 }
