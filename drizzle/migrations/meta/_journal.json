@@ -71,6 +71,13 @@
       "when": 1797509855919,
       "tag": "0009_android_booking_push",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797510623296,
+      "tag": "0010_android_booking_push_first_name",
+      "breakpoints": true
     }
   ]
 }

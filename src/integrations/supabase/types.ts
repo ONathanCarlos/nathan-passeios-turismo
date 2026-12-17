@@ -510,6 +510,7 @@ export type Database = {
           enrolled_at: string
           last_event: string | null
           p256dh: string
+          show_client_first_name: boolean
           slot: number
           window_count: number
           window_started_at: string
@@ -521,6 +522,7 @@ export type Database = {
           enrolled_at?: string
           last_event?: string | null
           p256dh: string
+          show_client_first_name?: boolean
           slot?: number
           window_count?: number
           window_started_at?: string
@@ -531,6 +533,7 @@ export type Database = {
           enrolled_at?: string
           last_event?: string | null
           p256dh?: string
+          show_client_first_name?: boolean
           slot?: number
           window_count?: number
           window_started_at?: string
