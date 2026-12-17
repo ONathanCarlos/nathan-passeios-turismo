@@ -26,6 +26,8 @@ import { bootCmsCache, forceRefreshCms, subscribeCmsCache } from "@/lib/cmsCache
 import { initAdminAuth } from "@/lib/adminAuth";
 import { isQr20Remembered, parseQrFromUrl } from "@/lib/qrPromo";
 
+const EscunaPaymentPilot = import.meta.env.DEV ? lazy(() => import("./pages/EscunaPaymentPilot")) : null;
+
 const queryClient = new QueryClient();
 
 /**
@@ -108,6 +110,7 @@ const App = () => (
               <Route path="/qr20" element={<Home />} />
               <Route path="/qr:percent" element={<Home />} />
               <Route path="/passeios" element={<Index />} />
+              {EscunaPaymentPilot && <Route path="/teste-local/pagamento-escuna" element={<EscunaPaymentPilot />} />}
               <Route path="/passeios/:tourKey" element={<Index />} />
               <Route path="/passeios/:tourKey/:promoCode" element={<Index />} />
               <Route path="/passeios/:tourKey/reserva" element={<Index bookingRoute />} />
