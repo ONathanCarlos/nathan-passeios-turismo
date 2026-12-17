@@ -26,5 +26,5 @@ export function TourAvailability({tourKey,date,lang}:{tourKey:string;date:string
  },refetchInterval:()=>document.visibilityState==='visible'?20000:false,refetchIntervalInBackground:false,refetchOnWindowFocus:'always',staleTime:0,retry:false});
  if(tourKey==='lancha'||tourKey==='almoco') return null;
  const remaining=query.isError?null:query.data?.find(d=>d.tour_key===tourKey&&d.date===date)?.remaining;
- return <p role="status" className="my-3 text-sm text-muted-foreground"><span className="block text-xs">{date.split('-').reverse().join('/')} · Brasília</span>{counted?availabilityText(remaining,TOUR_CAPACITIES[tourKey],lang):availabilityCopy[lang].unknown}</p>;
+ return <p role="status" className="my-3 text-sm text-muted-foreground"><span className="block text-xs">{date.split('-').reverse().join('/')} · Brasília</span>{counted?availabilityText(remaining,TOUR_CAPACITIES[tourKey],lang):availabilityCopy[lang].unknown}{counted&&typeof remaining==='number'&&Number.isInteger(remaining)&&remaining>0&&remaining<=TOUR_CAPACITIES[tourKey]&&<span className="block text-xs">{availabilityCopy[lang].confirmation}</span>}</p>;
 }

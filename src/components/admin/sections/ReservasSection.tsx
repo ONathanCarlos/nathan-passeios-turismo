@@ -59,7 +59,7 @@ export const ReservasSection = () => {
       </div>
       <AdminPushPilot />
       <DateOccupancyAdmin />
-      <p className="text-xs text-muted-foreground">Vagas: confirme cada componente explicitamente. Status antigo ou atendimento concluído não comprova embarque.</p>
+      <p className="text-xs text-muted-foreground">Status geral indica o atendimento: marcar Concluída sem confirmação estruturada não abate vagas. Use Confirmar vagas por componente e data.</p>
       <div className="glass-card overflow-x-auto rounded-xl p-2">
         <Table>
           <TableHeader>
@@ -72,7 +72,7 @@ export const ReservasSection = () => {
               <TableHead>Pax</TableHead>
               <TableHead>Cupom</TableHead>
               <TableHead>Valor</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>Status geral</TableHead>
               <TableHead>Aceite dos termos</TableHead>
               <TableHead>Avaliação</TableHead>
             </TableRow>
@@ -114,7 +114,7 @@ export const ReservasSection = () => {
                       type="button"
                       onClick={() => void toggleStatus(reservation)}
                       disabled={pendingId === reservation.id}
-                      title="Clique para alternar status"
+                      title="Alternar status geral do atendimento; concluir sem confirmação estruturada não abate vagas"
                       className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors disabled:opacity-50 ${
                         isDone
                           ? "border-emerald-500/40 bg-emerald-700/30 text-emerald-200 hover:bg-emerald-700/40"
