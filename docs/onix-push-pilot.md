@@ -1,0 +1,6 @@
+# Piloto de avisos no Chrome (Android)
+- Somente na prévia da Ônix, em ADM → Reservas. Não monitora reservas reais nem publica a interface. Nenhuma migração, alteração de preço, pagamento, WhatsApp ou e-mail.
+- Implante somente a nova função `admin-push-pilot` no Lovable Cloud. A função valida o token administrativo existente no servidor e não consulta nem armazena dados. A origem pública é rejeitada.
+- O piloto usa uma chave de envio própria, derivada no servidor da credencial interna que o Lovable Cloud já fornece. Não precisa digitar segredos, configurar Resend/DNS ou usar PowerShell. Se a credencial for rotacionada, desative e volte a cadastrar o navegador. A ativação pública deverá usar um par dedicado.
+- Abra a prévia diretamente no Chrome do celular, fora do quadro do editor. Faça login no ADM, vá a Reservas, toque em **Receber notificações**, aceite a permissão no navegador e toque em **Enviar aviso de teste**. Confirme na bandeja do Android e ao tocar no aviso. O alerta não tem nome, telefone ou valor. A inscrição fica só no navegador e pode ser desativada ali.
+- A entrega no dispositivo só está confirmada quando o usuário vê o aviso. A função não grava reservas, e nenhum gatilho foi ativado: ligar o aviso a novas pré-reservas exige uma etapa separada e uma inscrição no domínio público.

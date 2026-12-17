@@ -6,6 +6,7 @@ import { fetchReservas, updateReservaStatus, type Reserva } from "@/lib/db";
 import { googleReviewWhatsApp } from "@/lib/onixGoogle";
 import { getFirstName } from "@/lib/firstName";
 import { toast } from "sonner";
+import { AdminPushPilot } from "@/components/admin/AdminPushPilot";
 
 type StatusRow = "pendente" | "concluida";
 
@@ -55,6 +56,7 @@ export const ReservasSection = () => {
           <RefreshCw className={`mr-1 h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Atualizar
         </Button>
       </div>
+      <AdminPushPilot />
       <div className="glass-card overflow-x-auto rounded-xl p-2">
         <Table>
           <TableHeader>
