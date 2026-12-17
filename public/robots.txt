@@ -1,24 +1,31 @@
 User-agent: Googlebot
 Allow: /
+Disallow: /admin
 Disallow: /v
 Disallow: /vouchers
 
 User-agent: Bingbot
 Allow: /
+Disallow: /admin
 Disallow: /v
 Disallow: /vouchers
 
 User-agent: Twitterbot
 Allow: /
+Disallow: /admin
 Disallow: /v
 Disallow: /vouchers
 
 User-agent: facebookexternalhit
 Allow: /
+Disallow: /admin
 Disallow: /v
 Disallow: /vouchers
 
 User-agent: *
 Allow: /
+Disallow: /admin
 Disallow: /v
 Disallow: /vouchers
+
+Sitemap: https://onixturismobuzios.com.br/sitemap.xml
