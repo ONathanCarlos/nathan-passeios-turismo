@@ -1,0 +1,38 @@
+name: Mercado Pago - verificacao de teste sem cobranca
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/mp-sandbox-run']
+permissions: {}
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mp-sandbox
+    steps:
+      - name: Consultar apenas meios de pagamento (GET)
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          token = os.environ.get("MP_SANDBOX_ACCESS_TOKEN", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,400}", token):
+              raise SystemExit("Credencial de teste ausente ou formato inesperado.")
+          req = Request("https://api.mercadopago.com/v1/payment_methods",
+                        headers={"Authorization": "Bearer " + token}, method="GET")
+          try:
+              with build_opener(NoRedirect()).open(req, timeout=15) as response:
+                  if response.status != 200:
+                      raise SystemExit("Resposta inesperada.")
+          except HTTPError as e:
+              raise SystemExit(f"Consulta recusada (HTTP {e.code}).")
+          except (URLError, TimeoutError):
+              raise SystemExit("Sem resposta do Mercado Pago. Tente mais tarde.")
+          print("Consulta autenticada aceita. Nenhuma ordem criada. Isso nao confirma o ambiente da chave.")
+          PY
