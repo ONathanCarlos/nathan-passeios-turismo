@@ -10,7 +10,7 @@ type Dependencies = {
 };
 
 
-async function validAdminToken(token: unknown, secret: string) {
+export async function validAdminToken(token: unknown, secret: string) {
   if (typeof token !== "string" || !secret || !/^[\w-]{1,1024}\.[\w-]{43}$/.test(token)) return false;
   const [payload, mac] = token.split(".");
   try {

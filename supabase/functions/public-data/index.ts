@@ -1,3 +1,4 @@
+import { LIVE_BOOKING_ORIGIN, notifyAndroidAfterSave } from "../_shared/androidBookingNotice.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleVoucherAction, VOUCHER_ACTIONS } from "../_shared/vouchers.ts";
@@ -176,6 +177,21 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: "db_error" }, 500);
       }
       if (!data) return json({ ok: true, id: null });
+      if (req.headers.get("origin") === LIVE_BOOKING_ORIGIN) {
+        const runtime = (globalThis as typeof globalThis & {
+          EdgeRuntime?: { waitUntil: (work: Promise<unknown>) => void };
+        }).EdgeRuntime;
+        if (runtime?.waitUntil) {
+          try {
+            runtime.waitUntil(notifyAndroidAfterSave(
+              Deno.env.get("SUPABASE_URL") || "",
+              Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+            ).catch(() => console.warn("android_booking_notice_unavailable")));
+          } catch {
+            console.warn("android_booking_notice_background_unavailable");
+          }
+        }
+      }
       return json({ ok: true, id: data.id });
     }
 
