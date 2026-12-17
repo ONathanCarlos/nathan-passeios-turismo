@@ -11,11 +11,11 @@ const ANDROID = { fn: "admin-push-android", scope: "/onix-android-booking/", scr
 type Mode = typeof PILOT;
 type Phase = "loading" | "ready" | "active" | "busy" | "blocked" | "unavailable";
 
-async function callPush(mode: Mode, action: "config" | "subscribe" | "unsubscribe" | "test", subscription?: PushSubscription) {
+async function callPush(mode: Mode, action: "config" | "subscribe" | "unsubscribe" | "test" | "name_preference", subscription?: PushSubscription, showFirstName?: boolean) {
   const token = getAdminToken();
   if (!token) throw new Error("Sessão encerrada. Entre no ADM novamente.");
   const { data, error } = await supabase.functions.invoke(mode.fn, {
-    body: { action, token, subscription: subscription?.toJSON() },
+    body: { action, token, subscription: subscription?.toJSON(), ...(showFirstName === undefined ? {} : { showFirstName }) },
   });
   if (error || data?.ok !== true) {
     const status = error?.context instanceof Response ? error.context.status : undefined;
@@ -68,6 +68,7 @@ async function prepareWorker(mode: Mode) {
 function Panel({ mode }: { mode: Mode }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [notice, setNotice] = useState("");
+  const [firstName, setFirstName] = useState(false);
   const key = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const subscription = useRef<PushSubscription | null>(null);
 
@@ -81,11 +82,15 @@ function Panel({ mode }: { mode: Mode }) {
     let current = true;
     void (async () => {
       try {
-        const active = (await (await existingWorker(mode))?.pushManager.getSubscription()) || null;
+        const registration = await existingWorker(mode);
+        // This worker has a narrow scope, so refresh it explicitly when the ADM reopens.
+        if (mode.live && registration) await registration.update().catch(() => undefined);
+        const active = (await registration?.pushManager.getSubscription()) || null;
         const config = await callPush(mode, "config", mode.live ? active ?? undefined : undefined);
         if (!current) return;
         key.current = applicationKey(config.publicKey);
         subscription.current = active;
+        setFirstName(mode.live && config.showFirstName === true);
         setPhase(Notification.permission === "denied" ? "blocked" : active && Notification.permission === "granted" && (!mode.live || config.active === true) ? "active" : "ready");
       } catch (error) {
         if (!current) return;
@@ -119,6 +124,7 @@ function Panel({ mode }: { mode: Mode }) {
       });
       if (mode.live) {
         await callPush(mode, "subscribe", next);
+        setFirstName(false);
         setNotice("Avisos de novas pré-reservas ativados neste Chrome.");
       }
       subscription.current = next;
@@ -128,6 +134,18 @@ function Panel({ mode }: { mode: Mode }) {
       setNotice(error instanceof Error && error.message.startsWith("Não consegui salvar") ? error.message
         : "Não consegui ativar neste Chrome. Confira se ele pode mostrar notificações no Android.");
     }
+  }
+
+  async function changeFirstName(value: boolean) {
+    if (phase !== "active" || !subscription.current) return;
+    setPhase("busy");
+    try {
+      await callPush(mode, "name_preference", subscription.current, value);
+      setFirstName(value);
+      setNotice(value ? "Primeiro nome ativado para este Chrome." : "Avisos sem nome ativados.");
+    } catch (error) {
+      setNotice((error as Error).message);
+    } finally { setPhase("active"); }
   }
 
   async function send() {
@@ -167,6 +185,13 @@ function Panel({ mode }: { mode: Mode }) {
       ) : (
         <div className="flex flex-wrap gap-2">
           {phase === "ready" && <Button variant="outline" size="sm" onClick={enable}>Receber notificações</Button>}
+          {mode.live && phase === "active" && <label className="flex w-full items-start gap-2 text-xs">
+            <input type="checkbox" className="mt-0.5 accent-cyan-500" checked={firstName}
+              aria-describedby="onix-first-name-note" onChange={(event) => void changeFirstName(event.target.checked)} />
+            <span>Mostrar primeiro nome nos avisos
+              <span id="onix-first-name-note" className="block text-muted-foreground">O nome pode aparecer na tela bloqueada.</span>
+            </span>
+          </label>}
           {phase === "active" && <>
             <Button variant="outline" size="sm" onClick={send}>Enviar aviso de teste</Button>
             <Button variant="ghost" size="sm" onClick={disable}>Desativar neste Chrome</Button>

@@ -6,8 +6,14 @@ self.addEventListener("push", (event) => {
   const test = notification?.kind === "test";
   if (!test && (notification?.kind !== "booking" || typeof notification.id !== "string" ||
       !/^[0-9a-f-]{36}$/.test(notification.id))) return;
-  event.waitUntil(self.registration.showNotification("Ônix Turismo Búzios", {
-    body: test ? "Teste: nova pré-reserva recebida. Nenhuma reserva real foi criada." : "Nova pré-reserva recebida. Consulte a aba Reservas no CMS.",
+  const candidate = notification.clientFirstName;
+  const first = typeof candidate === "string" && [...candidate].length <= 28 &&
+    /^\p{L}[\p{L}\p{M}]*(?:['’-]\p{L}[\p{L}\p{M}]*)*$/u.test(candidate) ? candidate : null;
+  const body = test
+    ? (first ? `Cliente: ${first} (exemplo). Nenhuma reserva foi criada.` : "Nenhuma reserva foi criada.")
+    : (first ? `Cliente: ${first}. Toque para abrir o ADM.` : "Toque para abrir o ADM e ver os detalhes.");
+  event.waitUntil(self.registration.showNotification(test ? "Teste: nova pré-reserva" : "Nova pré-reserva", {
+    body,
     icon: "/onyx-favicon.png",
     tag: test ? "onix-reserva-teste" : "onix-reserva-" + notification.id,
     renotify: test,
