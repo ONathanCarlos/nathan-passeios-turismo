@@ -5,21 +5,26 @@ import { supabase } from "@/integrations/supabase/client";
 import { getAdminToken } from "@/lib/adminAuth";
 
 const PREVIEW = "https://id-preview--e52cb92f-bc76-4ce1-935e-5b4a0c257527.lovable.app";
-const SCOPE = "/onix-push-pilot/";
-const SCRIPT = "/onix-push-pilot-sw.js";
+const LIVE = "https://onixturismobuzios.com.br";
+const PILOT = { fn: "admin-push-pilot", scope: "/onix-push-pilot/", script: "/onix-push-pilot-sw.js", live: false };
+const ANDROID = { fn: "admin-push-android", scope: "/onix-android-booking/", script: "/onix-android-booking-sw.js", live: true };
+type Mode = typeof PILOT;
 type Phase = "loading" | "ready" | "active" | "busy" | "blocked" | "unavailable";
 
-async function callPilot(action: "config" | "test", subscription?: PushSubscription) {
+async function callPush(mode: Mode, action: "config" | "subscribe" | "unsubscribe" | "test", subscription?: PushSubscription) {
   const token = getAdminToken();
   if (!token) throw new Error("Sessão encerrada. Entre no ADM novamente.");
-  const { data, error } = await supabase.functions.invoke("admin-push-pilot", {
+  const { data, error } = await supabase.functions.invoke(mode.fn, {
     body: { action, token, subscription: subscription?.toJSON() },
   });
   if (error || data?.ok !== true) {
     const status = error?.context instanceof Response ? error.context.status : undefined;
     if (status === 410) throw new Error("A inscrição expirou. Desative o teste e ative novamente.");
     if (status === 401) throw new Error("Sessão encerrada. Entre no ADM novamente.");
-    throw new Error(action === "config" ? "O teste ainda não está disponível nesta prévia." : "O Chrome não aceitou o envio. Tente de novo em instantes.");
+    throw new Error(action === "config"
+      ? (mode.live ? "Não consegui consultar os avisos agora. Reabra a aba Reservas para tentar novamente." : "O teste ainda não está disponível nesta prévia.")
+      : action === "test" ? "O Chrome não aceitou o envio. Tente de novo em instantes."
+      : "Não consegui salvar a alteração neste momento. Tente novamente.");
   }
   return data;
 }
@@ -29,15 +34,18 @@ function applicationKey(key: string) {
   return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
 }
 
-async function existingWorker() {
-  const registration = await navigator.serviceWorker.getRegistration(SCOPE);
-  return registration?.scope === new URL(SCOPE, location.origin).href ? registration : undefined;
+async function existingWorker(mode: Mode) {
+  const registration = await navigator.serviceWorker.getRegistration(mode.scope);
+  const scriptUrl = new URL(mode.script, location.origin).href;
+  return registration?.scope === new URL(mode.scope, location.origin).href &&
+    [registration.active, registration.waiting, registration.installing].some(worker => worker?.scriptURL === scriptUrl)
+    ? registration : undefined;
 }
 
-async function prepareWorker() {
-  const registration = await existingWorker() || await navigator.serviceWorker.register(SCRIPT, { scope: SCOPE });
+async function prepareWorker(mode: Mode) {
+  const registration = await existingWorker(mode) || await navigator.serviceWorker.register(mode.script, { scope: mode.scope });
   const worker = registration.active || registration.waiting || registration.installing;
-  if (!worker || worker.scriptURL !== new URL(SCRIPT, location.origin).href) throw new Error("Não foi possível preparar o Chrome.");
+  if (!worker || worker.scriptURL !== new URL(mode.script, location.origin).href) throw new Error("Não foi possível preparar o Chrome.");
   if (worker.state !== "activated") {
     await new Promise<void>((resolve, reject) => {
       const finish = (ok: boolean) => {
@@ -57,7 +65,7 @@ async function prepareWorker() {
   return registration;
 }
 
-function Panel() {
+function Panel({ mode }: { mode: Mode }) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [notice, setNotice] = useState("");
   const key = useRef<Uint8Array<ArrayBuffer> | null>(null);
@@ -73,12 +81,12 @@ function Panel() {
     let current = true;
     void (async () => {
       try {
-        const config = await callPilot("config");
-        const active = (await (await existingWorker())?.pushManager.getSubscription()) || null;
+        const active = (await (await existingWorker(mode))?.pushManager.getSubscription()) || null;
+        const config = await callPush(mode, "config", mode.live ? active ?? undefined : undefined);
         if (!current) return;
         key.current = applicationKey(config.publicKey);
         subscription.current = active;
-        setPhase(Notification.permission === "denied" ? "blocked" : active && Notification.permission === "granted" ? "active" : "ready");
+        setPhase(Notification.permission === "denied" ? "blocked" : active && Notification.permission === "granted" && (!mode.live || config.active === true) ? "active" : "ready");
       } catch (error) {
         if (!current) return;
         setPhase("unavailable");
@@ -86,7 +94,7 @@ function Panel() {
       }
     })();
     return () => { current = false; };
-  }, []);
+  }, [mode]);
 
   async function enable() {
     if (phase !== "ready" || !key.current) return;
@@ -99,15 +107,26 @@ function Panel() {
         setPhase(permission === "denied" ? "blocked" : "ready");
         return;
       }
-      const registration = await prepareWorker();
-      const current = await registration.pushManager.getSubscription();
-      subscription.current = current || await registration.pushManager.subscribe({
+      const registration = await prepareWorker(mode);
+      let current = await registration.pushManager.getSubscription();
+      const oldKey = current?.options?.applicationServerKey;
+      if (current && oldKey && new Uint8Array(oldKey).some((byte, i) => byte !== key.current![i])) {
+        await current.unsubscribe();
+        current = null;
+      }
+      const next = current || await registration.pushManager.subscribe({
         userVisibleOnly: true, applicationServerKey: key.current,
       });
+      if (mode.live) {
+        await callPush(mode, "subscribe", next);
+        setNotice("Avisos de novas pré-reservas ativados neste Chrome.");
+      }
+      subscription.current = next;
       setPhase("active");
-    } catch {
+    } catch (error) {
       setPhase("ready");
-      setNotice("Não consegui ativar neste Chrome. Confira se ele pode mostrar notificações no Android.");
+      setNotice(error instanceof Error && error.message.startsWith("Não consegui salvar") ? error.message
+        : "Não consegui ativar neste Chrome. Confira se ele pode mostrar notificações no Android.");
     }
   }
 
@@ -115,7 +134,7 @@ function Panel() {
     if (phase !== "active" || !subscription.current) return;
     setPhase("busy");
     try {
-      await callPilot("test", subscription.current);
+      await callPush(mode, "test", subscription.current);
       setNotice("Teste enviado ao Chrome. Confira as notificações do celular.");
     } catch (error) {
       setNotice((error as Error).message);
@@ -126,9 +145,10 @@ function Panel() {
     if (!subscription.current) return;
     setPhase("busy");
     try {
-      await subscription.current.unsubscribe();
+      if (mode.live) await callPush(mode, "unsubscribe", subscription.current);
+      try { await subscription.current.unsubscribe(); } catch (error) { if (!mode.live) throw error; }
       subscription.current = null;
-      setNotice("Teste desativado neste navegador.");
+      setNotice(mode.live ? "Avisos desativados neste navegador." : "Teste desativado neste navegador.");
       setPhase("ready");
     } catch {
       setNotice("Não foi possível desativar. Você também pode bloquear notificações nas permissões do site.");
@@ -139,7 +159,9 @@ function Panel() {
   return (
     <section aria-labelledby="onix-push-title" className="rounded-xl border border-turquoise/25 p-3 space-y-2">
       <h4 id="onix-push-title" className="flex items-center gap-2 text-sm font-semibold"><Bell className="h-4 w-4" aria-hidden /> Aviso de pré-reserva no celular</h4>
-      <p className="text-xs text-muted-foreground">Modo teste. Não cria reservas nem envia avisos de clientes.</p>
+      <p className="text-xs text-muted-foreground">{mode.live
+        ? "Receba os avisos de novas pré-reservas neste Chrome. Só um celular pode ficar ativo por vez."
+        : "Modo teste. Não cria reservas nem envia avisos de clientes."}</p>
       {window.self !== window.top ? (
         <Button asChild variant="outline" size="sm"><a href={PREVIEW + "/admin"} target="_blank" rel="noopener noreferrer">Abrir prévia no Chrome</a></Button>
       ) : (
@@ -151,6 +173,10 @@ function Panel() {
           </>}
         </div>
       )}
+      {mode.live && <details className="text-xs text-muted-foreground">
+        <summary>Como fazer o aviso aparecer na tela</summary>
+        <p className="mt-1">No Android, mantenha o aviso pressionado e abra as configurações da categoria. Marque Alerta e, se aparecer, Mostrar na tela. Não perturbe pode esconder o banner.</p>
+      </details>}
       {window.self === window.top && <p role="status" className="text-xs text-muted-foreground">
         {phase === "blocked" ? "Notificações bloqueadas. Permita nas configurações deste site no Chrome e recarregue a página."
           : notice || (phase === "loading" || phase === "busy" ? "Preparando…" : "")}
@@ -159,7 +185,9 @@ function Panel() {
   );
 }
 
-// Never show this pilot on the public domain, even if someone publishes the preview.
 export function AdminPushPilot() {
-  return typeof window !== "undefined" && window.location.origin === PREVIEW ? <Panel /> : null;
+  if (typeof window === "undefined") return null;
+  if (window.location.origin === PREVIEW) return <Panel mode={PILOT} />;
+  if (window.location.origin === LIVE && /Android/i.test(navigator.userAgent)) return <Panel mode={ANDROID} />;
+  return null;
 }

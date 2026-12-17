@@ -2,3 +2,6 @@ project_id = "tznharvftwgjpkqmxleb"
 
 [functions.admin-push-pilot]
 verify_jwt = false
+
+[functions.admin-push-android]
+verify_jwt = false
