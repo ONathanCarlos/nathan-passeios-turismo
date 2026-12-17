@@ -1,4 +1,5 @@
-import { AvailabilityDateSelector, TourAvailability, useAvailabilityDate } from "@/components/TourAvailability";
+import { saoPauloToday } from "@/lib/tourAvailability";
+import { TourAvailability, useAvailabilityDate } from "@/components/TourAvailability";
 import { useEffect, useState } from "react";
 import { Lang, dict, loadLang, saveLang } from "@/lib/i18n";
 import { PublicSiteHeader } from "@/components/PublicSiteHeader";
@@ -163,7 +164,7 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
     }
     routeNavigate("/passeios");
   };
-  const openDetails = (key: TourKey) => routeNavigate(key === "lancha" ? `/passeios/${key}` : `/passeios/${key}?data=${availability.date}`);
+  const openDetails = (key: TourKey) => moveTour(`/passeios/${key}`);
   const openForm = (key: string) => moveTour(`${tourPath(key)}/reserva`, false, key === routeTourKey && !bookingOpen);
 
   // Passeio criado somente no CMS (sem regras especiais de reserva)
@@ -311,7 +312,6 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
             </div>
           </div>
 
-          <AvailabilityDateSelector date={availability.date} onChange={availability.setDate} lang={lang} />
           <div id="tour-catalog" className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
             {visibleOptions.map((opt, i) => (
               <article
@@ -357,7 +357,7 @@ const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
                     )}
                   </div>
                   <h3 className="text-lg font-bold text-foreground leading-tight">{opt.title}</h3>
-                  <TourAvailability tourKey={opt.key} date={availability.date} lang={lang} />
+                  <TourAvailability tourKey={opt.key} date={saoPauloToday()} lang={lang} today />
                   <p className="mt-1.5 text-sm text-muted-foreground leading-snug flex-1">{cleanTourDescription(opt.desc)}</p>
 
                   {getCmsTourPriceStatus(opt.key) === "ready" ? (() => {

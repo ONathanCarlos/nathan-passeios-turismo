@@ -1,4 +1,5 @@
-import { isTravelDate } from "@/lib/tourAvailability";
+import { TourAvailability } from "@/components/TourAvailability";
+import { availabilityCopy, isCountedTour, isTravelDate } from "@/lib/tourAvailability";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Lang, dict } from "@/lib/i18n";
 import { Input } from "@/components/ui/input";
@@ -1085,6 +1086,10 @@ export const StandardForm = ({
               showCruiseDates={cruiseCalendarLinkVisible}
             />
           </Field>
+          {tourKey && isCountedTour(tourKey) && <>
+            {date && <TourAvailability tourKey={tourKey} date={localDateKey(date)} lang={lang} />}
+            <p className="text-xs text-muted-foreground">{availabilityCopy[lang].confirmation}</p>
+          </>}
           {cruiseCalendarLinkVisible && (
             <a href={CRUISE_CALENDAR_PATH} target="_blank" rel="noopener noreferrer" className="-mt-3 inline-flex items-center gap-1 text-xs font-semibold text-turquoise underline underline-offset-2 hover:text-turquoise-glow">
               <ExternalLink className="h-3 w-3" /> {CRUISE_CALENDAR_LINK[lang]}
