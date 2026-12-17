@@ -2,8 +2,8 @@ import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { LIVE_BOOKING_ORIGIN, verifyAndroidNotice } from "../_shared/androidBookingNotice.ts";
-import { normalizeSubscription, validAdminToken } from "../admin-push-pilot/handler.ts";
-import { pilotKey } from "../admin-push-pilot/key.ts";
+import { normalizeSubscription, validAdminToken } from "../_shared/adminPushAuth.ts";
+import { pilotKey } from "../_shared/adminPushKey.ts";
 
 const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const vapid = JSON.parse(pilotKey(secret, "android-live") || "null");
