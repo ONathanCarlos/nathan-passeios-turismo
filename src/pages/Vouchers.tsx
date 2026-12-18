@@ -9,6 +9,7 @@ import { VoucherActions } from "@/components/vouchers/VoucherActions";
 import { fetchPublicVoucher, type PublicVoucher, type IssuedVoucherItem } from "@/lib/db";
 import { loadLang, saveLang, type Lang } from "@/lib/i18n";
 import { VOUCHER_COPY, voucherTokenFromHash, voucherUrl } from "@/lib/vouchers";
+import { voucherPaymentDisplay } from "@/lib/voucherPaymentDisplay";
 
 const tokenFromFragment = (): string => {
   if (typeof window === "undefined") return "";
@@ -40,7 +41,7 @@ const VoucherPanel = ({ voucher, item, lang, shareUrl }: { voucher: PublicVouche
       <div className="rounded-2xl shadow-[0_18px_60px_rgba(0,0,0,.35)]">
         <VoucherCard ref={ref} voucher={voucher} item={item} lang={lang} />
       </div>
-      <VoucherActions elementRef={ref} lang={lang} filename={`onix-${safeName}`} shareUrl={shareUrl} />
+      <VoucherActions elementRef={ref} lang={lang} filename={`onix-${safeName}`} shareUrl={shareUrl} shareText={voucherPaymentDisplay(voucher.payment_status, lang)?.note} />
     </section>
   );
 };
@@ -69,14 +70,39 @@ const Vouchers = () => {
       setLookupFinished(true);
       return;
     }
+    let inFlight = false;
+    let lastRequest = 0;
+    const request = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      lastRequest = Date.now();
+      try {
+        const result = await fetchPublicVoucher(token);
+        if (active) setVoucher(result);
+      } finally {
+        inFlight = false;
+        if (active) {
+          setLoading(false);
+          setLookupFinished(true);
+        }
+      }
+    };
     setLoading(true);
-    fetchPublicVoucher(token).then((result) => {
-      if (!active) return;
-      setVoucher(result);
-      setLoading(false);
-      setLookupFinished(true);
-    });
-    return () => { active = false; };
+    void request();
+    const refresh = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastRequest >= 2_000) void request();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = window.setInterval(refresh, 30_000);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(interval);
+    };
   }, [token, reloadCount]);
 
   useEffect(() => {

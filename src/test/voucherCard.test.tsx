@@ -77,6 +77,26 @@ describe("shared dynamic voucher", () => {
     expect(getByText("almoco-01")).toBeInTheDocument();
   });
 
+  it.each([
+    ["pt", "Pagamento aprovado"], ["es", "Pago aprobado"], ["en", "Payment approved"],
+    ["fr", "Paiement approuvé"], ["it", "Pagamento approvato"],
+  ] as const)("only displays approval in %s when server status is paid", (lang, label) => {
+    const { rerender, queryByText, getByRole } = render(<VoucherCard voucher={voucher} item={item("escuna")} lang={lang} />);
+    expect(queryByText(label)).not.toBeInTheDocument();
+    rerender(<VoucherCard voucher={{...voucher, payment_status: "pending"}} item={item("escuna")} lang={lang} />);
+    expect(getByRole("status")).toHaveAttribute("data-payment-state", "pending");
+    rerender(<VoucherCard voucher={{...voucher, payment_status: "paid"}} item={item("escuna")} lang={lang} />);
+    expect(getByRole("status")).toHaveTextContent(label);
+    expect(queryByText(VOUCHER_COPY[lang].bookingNotice)).not.toBeInTheDocument();
+    rerender(<VoucherCard voucher={{...voucher, payment_status: "payment_review"}} item={item("escuna")} lang={lang} />);
+    expect(getByRole("status")).toHaveAttribute("data-payment-state", "payment_review");
+    expect(queryByText(label)).not.toBeInTheDocument();
+    rerender(<VoucherCard voucher={{...voucher, payment_status: "closed"}} item={item("escuna")} lang={lang} />);
+    expect(getByRole("status")).toHaveAttribute("data-payment-state", "closed");
+    rerender(<VoucherCard voucher={{...voucher, payment_status: "success" as never}} item={item("escuna")} lang={lang} />);
+    expect(queryByText(VOUCHER_COPY[lang].bookingNotice)).toBeInTheDocument();
+  });
+
   it.each(["pt", "es", "en", "fr", "it"] as const)("keeps the key details in %s without suggesting cabin for partner tours", lang => {
     const { getByText, queryByText, container } = render(<VoucherCard voucher={voucher} item={item("catamara")} lang={lang} />);
     expect(getByText(`4 ${VOUCHER_COPY[lang].peopleUnit}`)).toBeInTheDocument();
