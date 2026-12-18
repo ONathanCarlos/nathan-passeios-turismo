@@ -1,0 +1,43 @@
+name: Ler checkout de teste para revisão visual
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-card-policy-readback.yml']
+permissions: {}
+jobs:
+  read:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mp-sandbox
+    steps:
+      - name: Ler somente ordem existente
+        env:
+          MP_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {publicEncrypt,constants} from 'node:crypto';
+          const external='onix-card-filter-test-20261218-v2-1';
+          async function get(url){
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+process.env.MP_TOKEN,Accept:'application/json'}});
+            if(!r.ok)throw new Error('HTTP '+r.status);
+            return r.json();
+          }
+          async function run(){
+            const p=await get('https://api.mercadolibre.com/users/me');
+            if(!p.tags?.includes('test_user')||p.site_id!=='MLB')throw new Error('sandbox guard');
+            const q=new URLSearchParams({external_reference:external,begin_date:'2026-12-18T00:00:00.000Z',end_date:'2026-12-19T00:00:00.000Z',limit:'10'});
+            const base='https://api.mercadopago.com/v1/orders';
+            const r=await get(base+'?'+q);
+            const matches=r.data.filter(o=>o.external_reference===external&&/^ORDTST[A-Z0-9]{26}$/.test(o.id));
+            if(matches.length!==1)throw new Error('match');
+            const o=await get(base+'/'+matches[0].id);
+            const u=new URL(o.checkout_url);
+            if(o.id!==matches[0].id||String(o.user_id)!==String(p.id)||o.external_reference!==external||u.origin!=='https://www.mercadopago.com.br'||u.pathname!=='/checkout/v1/redirect'||u.searchParams.get('order_id')!==o.id||u.href.length>270)throw new Error('link guard');
+            const policy=o.config?.payment_method?.not_allowed_types;
+            if(Array.isArray(policy)&&policy.every(x=>typeof x==='string'&&/^[a-z_]+$/.test(x)))console.log('CONFIRMED_POLICY='+policy.join(','));
+            console.log('CHECKOUT_ENCRYPTED='+publicEncrypt({key:Buffer.from('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtqJYgqls+q4g95mMzA7dfydCTOBrbKK8Rl5ZcWdqghLLsExFR3C+Vc0XIflVjHJq3ZMYymaNEG2qENp7t+ydX2EJj5UZTVJcniEGxAFfUdPYzbdPkrnnhJeiUYUgRYjoQNDhSJUl88NQq+DY57mjZcl3++I+kXhmWQ05v4izJdtsnpF+xhxTE6aDRRztZTB6xnQX6S5HO9ShlkofoKy3awmSUhJ/P0byeHX95WbLFNM4/W8bBCMf27RIA5R8OVQYvDKlyilcDn/7xIqGurA5MDf6GW9oenMa1eW62JAsB6BaqyH+8LJ9oENo4tnyqPoANm7e3J3+DcQRVaE5ObGII3IaDwgFEtLe+nLaaAkJknKLJXrgQ2FPb/3UTRFg4CxlpTcVe0Qbhn+eeUvuhIQMVDy43JpeTTPPyaXqZUJWUSpobvfS2lNj3FlZ6EKtPNhAnN/rafYepKLN5M1YMCGEISSyiBYd5E0wBT3W6Wvdcxrihs2mDprVxVRX9VVPWNglAgMBAAE=','base64'),format:'der',type:'spki',oaepHash:'sha256',padding:constants.RSA_PKCS1_OAEP_PADDING},Buffer.from(u.href)).toString('base64'));
+          }
+          run().catch(e=>{console.log('READBACK_FAILED='+(/^HTTP [0-9]{3}$/.test(e.message)?e.message:'guard'));process.exitCode=1});
+          NODE
