@@ -1,0 +1,89 @@
+name: Banco isolado do checkout Escuna
+on:
+  push:
+    branches: ['teste/checkout-integrado-escuna']
+    paths: ['supabase/migrations/*onix_test*','.github/workflows/onix-escuna-db-test.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/checkout-integrado-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+          POSTGRES_DB: escuna_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: escuna_test
+      PGUSER: postgres
+      PGPASSWORD: isolated-test-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Aplicar migração em banco vazio e validar concorrência
+        shell: bash
+        run: |
+          set -euo pipefail
+          Q=(psql -X -v ON_ERROR_STOP=1 -Atq)
+          "${Q[@]}" <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE service_role NOLOGIN BYPASSRLS;
+          SQL
+          "${Q[@]}" -f supabase/migrations/20261218153041_onix_test_escuna_checkout.sql
+          "${Q[@]}" <<'SQL'
+          SET ROLE service_role;
+          SELECT public.onix_test_set_day(current_date+1,1,5000,false);
+          INSERT INTO public.onix_test_checkouts
+            (id,proof_hash,day,customer_name,email,phone,adults,seats,method,amount_cents,terms_version)
+          SELECT id,repeat('a',64),current_date+1,'Pessoa Teste','no-send@example.invalid','5500000000001',1,1,'pix',5000,'test'
+          FROM unnest(ARRAY['aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa'::uuid,'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'::uuid]) id;
+          SQL
+          if "${Q[@]}" -c 'SET ROLE anon; SELECT id FROM public.onix_test_checkouts' > /tmp/onix-anon 2>&1; then
+            echo 'anonymous data access unexpectedly granted'; exit 1
+          fi
+          grep -q 'permission denied' /tmp/onix-anon
+          (
+            "${Q[@]}" <<'SQL'
+          BEGIN;
+          SET ROLE service_role;
+          SELECT (public.onix_test_release('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')).state;
+          SELECT pg_sleep(1);
+          COMMIT;
+          SQL
+          ) > /tmp/onix-first &
+          first=$!
+          sleep 0.25
+          set +e
+          "${Q[@]}" -c "SET ROLE service_role; SELECT (public.onix_test_release('bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb')).state" > /tmp/onix-second 2>&1
+          second_status=$?
+          wait "$first"
+          first_status=$?
+          set -e
+          test "$first_status" -eq 0
+          test "$second_status" -ne 0
+          grep -q '^releasing$' /tmp/onix-first
+          grep -q 'no_seats' /tmp/onix-second
+          echo 'Uma vaga concorrida, uma liberação.'
+          test "$("${Q[@]}" -c 'SELECT public.onix_test_slots(current_date+1)')" = 0
+          paid_sql="SET ROLE service_role; SELECT (public.onix_test_payment_result('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','order-fake-a','paid')).state"
+          "${Q[@]}" -c "$paid_sql" > /tmp/onix-paid-1 &
+          one=$!
+          "${Q[@]}" -c "$paid_sql" > /tmp/onix-paid-2 &
+          two=$!
+          wait "$one"
+          wait "$two"
+          test "$(cat /tmp/onix-paid-1)" = paid
+          test "$(cat /tmp/onix-paid-2)" = paid
+          test "$("${Q[@]}" -c 'SELECT count(*) FROM public.onix_test_paid_delivery WHERE outcome=$$queued$$')" = 2
+          test "$("${Q[@]}" -c "SET ROLE service_role; SELECT (public.onix_test_payment_result('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','order-fake-a','pending')).state")" = paid
+          test "$("${Q[@]}" -c 'SELECT public.onix_test_slots(current_date+1)')" = 0
+          echo 'Pagamento repetido: uma confirmação, duas entregas previstas, nenhuma duplicada.'
