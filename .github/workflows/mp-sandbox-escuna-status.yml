@@ -1,0 +1,70 @@
+name: Mercado Pago - conferir resultado da Escuna
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-escuna-status.yml']
+permissions: {}
+jobs:
+  status:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mp-sandbox
+    steps:
+      - name: Consultar o status da ordem fictícia sem alterá-la
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, re
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlencode
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          token = os.environ.get("MP_SANDBOX_ACCESS_TOKEN", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,400}", token):
+              raise SystemExit("Credencial ausente ou inesperada.")
+          opener = build_opener(NoRedirect())
+          def get(url, label, soft=False):
+              try:
+                  req = Request(url, headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+                  with opener.open(req, timeout=12) as res:
+                      return json.loads(res.read(1_000_000))
+              except HTTPError as err:
+                  print(label + ": HTTP " + str(err.code))
+              except (URLError, TimeoutError, ValueError):
+                  print(label + ": resposta indisponível")
+              if not soft:
+                  raise SystemExit(label + " indisponível.")
+              return {}
+          me = get("https://api.mercadolibre.com/users/me", "Conta")
+          if "test_user" not in (me.get("tags") or []) or me.get("site_id") != "MLB":
+              raise SystemExit("Conta de teste brasileira não comprovada.")
+          host = "https://api.mercadopago.com"
+          ref = "onix-escuna-sandbox-20261218-01"
+          end = datetime.datetime.now(datetime.timezone.utc)
+          current_period = ((end-datetime.timedelta(days=1)),end)
+          begin_date,end_date = [t.isoformat(timespec="seconds").replace("+00:00","Z") for t in current_period]
+          query = urlencode({"begin_date":begin_date, "end_date":end_date, "external_reference":ref, "limit":10})
+          listing = get(host+"/v1/orders?"+query, "Busca de ordens",soft=True)
+          matches = [m for m in (listing.get("data") or []) if m.get("external_reference")==ref and re.fullmatch(r"ORDTST[A-Z0-9]{26}",m.get("id",""))]
+          def code(value):
+              return value if isinstance(value,str) and re.fullmatch(r"[a-z_]{2,76}",value) else "nao_informado"
+          if len(matches)==1:
+              order = get(host+"/v1/orders/"+matches[0]["id"],"Ordem exata")
+              if order.get("id")!=matches[0]["id"] or str(order.get("user_id"))!=str(me.get("id")) or order.get("external_reference")!=ref or order.get("currency")!="BRL" or str(order.get("total_amount")) not in {"77","77.0","77.00"}:
+                  raise SystemExit("A resposta não corresponde à ordem de teste.")
+              paid = str(order.get("total_paid_amount"))
+              print("ORDEM_TESTE " + code(order.get("status")) + " " + code(order.get("status_detail")) + " PAGO=" + (paid if re.fullmatch(r"\d{1,6}(?:\.\d{1,2})?",paid) else "nao_informado"))
+              for payment in (order.get("transactions") or {}).get("payments") or []:
+                  print("TENTATIVA_TESTE "+code(payment.get("status"))+" "+code(payment.get("status_detail")))
+          else:
+              payments = get(host+"/v1/payments/search?"+urlencode({"external_reference":ref,"limit":10}),"Busca de pagamentos",soft=True)
+              valid = [p for p in (payments.get("results") or []) if p.get("live_mode") is False and p.get("external_reference")==ref and p.get("currency_id")=="BRL" and str(p.get("transaction_amount")) in {"77","77.0","77.00"}]
+              if not valid:
+                  raise SystemExit("Tentativa não localizada com a referência de teste.")
+              for payment in valid:
+                  print("TENTATIVA_TESTE "+code(payment.get("status"))+" "+code(payment.get("status_detail")))
+          PY
