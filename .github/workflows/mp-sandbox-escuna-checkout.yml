@@ -39,7 +39,7 @@ jobs:
               body = None
               if method == "POST":
                   headers["Content-Type"] = "application/json"
-                  headers["X-Idempotency-Key"] = "f9c511a8-c1ad-46b0-8826-9dee8f5d3c32"
+                  headers["X-Idempotency-Key"] = "a9366a27-6ffc-45f3-9fc1-79b8e5abb808"
                   body = json.dumps(payload).encode()
               try:
                   with opener.open(Request(url, data=body, headers=headers, method=method), timeout=15) as res:
