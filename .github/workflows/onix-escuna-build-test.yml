@@ -1,0 +1,27 @@
+name: Build do checkout Escuna em teste
+on:
+  push:
+    branches: ['teste/checkout-integrado-escuna']
+    paths:
+      - src/App.tsx
+      - src/pages/OnixTestCheckout.tsx
+      - src/test/onixTestCheckout.test.ts
+      - supabase/functions/_shared/onixTestCheckout.ts
+      - '.github/workflows/onix-escuna-build-test.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/checkout-integrado-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar dependências fixadas
+        run: npm ci --no-audit --no-fund
+      - name: Testar regras do checkout
+        run: npm test -- src/test/onixTestCheckout.test.ts
+      - name: Compilar site com rota desligada por padrão
+        run: npm run build
