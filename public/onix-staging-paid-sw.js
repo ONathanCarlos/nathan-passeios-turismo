@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const link = new URL("/admin", self.location.origin).href;
+    const link = new URL("/admin/pagamentos-teste", self.location.origin).href;
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const admin = windows.find((window) => window.url === link);
     if (admin) return admin.focus();
