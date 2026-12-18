@@ -1,0 +1,221 @@
+// Local synthetic test of actual checkout/voucher Edge code and real PostgreSQL state.
+// Run with Node 22+ and an independently installed fixture-only dependency directory:
+//   npm install --prefix /tmp/onix-e2e-deps @electric-sql/pglite@0.3.15 esbuild@0.25.12 @supabase/supabase-js@2.105.4
+//   ONIX_E2E_DEPS=/tmp/onix-e2e-deps node docs/testing/onix-checkout-integration.mjs
+// Network is intercepted; no project, credential, order or person is real.
+import assert from "node:assert/strict";
+import { createHmac, createHash } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+
+const deps = process.env.ONIX_E2E_DEPS;
+assert.ok(deps, "Set ONIX_E2E_DEPS to the isolated fixture dependencies");
+const require = createRequire(path.join(deps, "package.json"));
+const { build } = require("esbuild");
+const { PGlite } = await import(pathToFileURL(require.resolve("@electric-sql/pglite")));
+const db = new PGlite();
+const sha = s => createHash("sha256").update(s).digest("hex");
+const runtime = {
+  SUPABASE_URL: "https://local-postgrest.example.test", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service",
+  ONIX_CHECKOUT_ENABLE:"sandbox-only", ONIX_CHECKOUT_STAGING_ORIGIN:"https://local-front.example.test",
+  ONIX_CHECKOUT_STAGING_DB:"https://local-postgrest.example.test", ONIX_CHECKOUT_VOUCHER_STATUS:"1",
+  MP_TEST_ACCESS_TOKEN:"fixture-only-gateway", MP_TEST_WEBHOOK_SECRET:"fixture-only-webhook",
+  ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"fixture-only-worker",
+};
+let edge;
+globalThis.Deno = {env:{ get:k=>runtime[k] },serve:f=>{edge=f;}};
+const mk = n=>`32111111-1111-4111-8111-11111111${String(n).padStart(4,"0")}`;
+const date="2099-11-30", slotTime=date+"T17:00:00Z";
+const fixtures = [1,2,3].map(n=>({id:mk(n),req:mk(n+100),v:mk(n+200),proof:String(n).repeat(64),token:String(n+3).repeat(64),
+  provider:"ORDTST"+String(n).repeat(26),providerState:"created"}));
+const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","tours","booking_terms_acceptances"]);
+const ok = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
+const idFields=/^[a-z_]+$/;
+let getCount=0, postCount=0;
+const fixtureFetch=async (resource,init={})=>{
+  const url=new URL(resource instanceof Request?resource.url:resource);
+  if(url.hostname==="api.mercadolibre.com"){
+    assert.equal(url.pathname,"/users/me");
+    assert.equal(new Headers(init.headers).get("authorization"),"Bearer "+runtime.MP_TEST_ACCESS_TOKEN);
+    return ok({id:987654,site_id:"MLB",tags:["test_user"]});
+  }
+  if(url.hostname==="api.mercadopago.com"){
+    const create=init.method==="POST";
+    const payload=create?JSON.parse(init.body):null;
+    const f=create?fixtures.find(f=>"onix-"+f.req===payload.external_reference):fixtures.find(f=>url.pathname.endsWith("/"+f.provider));
+    assert.ok(f); assert.equal(new Headers(init.headers).get("authorization"),"Bearer "+runtime.MP_TEST_ACCESS_TOKEN);
+    if(create) {
+      ++postCount;
+      assert.equal(new Headers(init.headers).get("x-idempotency-key"),f.req);
+      assert.equal(payload.total_amount,"77.00");
+    } else ++getCount;
+    const status=f.providerState;
+    return ok({id:f.provider,user_id:987654,currency:"BRL",country_code:"BRA",external_reference:"onix-"+f.req,
+      status,total_amount:"77.00",...(status==="processed"?{total_paid_amount:f.wrongAmount?"70.00":"77.00"}:{}),
+      checkout_url:"https://www.mercadopago.com.br/checkout/test-fake-only",transactions:{payments:[
+        {status,status_detail:status==="processed"?"accredited":"pending",amount:"77.00",payment_method:{type:"credit_card",id:"visa"}},
+      ]}});
+  }
+  assert.equal(url.origin,runtime.SUPABASE_URL);
+  const endpoint=url.pathname.replace(/^\/rest\/v1\//,"");
+  const method=init.method??"GET";
+  if(endpoint.startsWith("rpc/")){
+    const x=JSON.parse(init.body);
+    try {
+      let list;
+      if(endpoint==="rpc/onix_checkout_hold") list=(await db.query(
+        "select to_jsonb(r) data from public.onix_checkout_hold($1,$2,$3,$4,$5,$6,$7::uuid[]) r",
+        [x.p_id,x.p_reservation_id,x.p_proof_hash,x.p_total_cents,x.p_people,x.p_method,x.p_slots])).rows;
+      else if(endpoint==="rpc/onix_checkout_record_result") list=(await db.query(
+        "select to_jsonb(r) data from public.onix_checkout_record_result($1,$2,$3) r",
+        [x.p_id,x.p_provider_order,x.p_result])).rows;
+      else assert.fail("Unexpected RPC "+endpoint);
+      return ok(list[0].data);
+    } catch(e) { return ok({message:e.message},400); }
+  }
+  assert.ok(tables.has(endpoint),endpoint);
+  const bindings=[],filters=[];
+  for(const [col,v] of url.searchParams){
+    if(["limit","order","select"].includes(col))continue;
+    assert.match(col,idFields);
+    if(v.startsWith("eq.")){ bindings.push(v.slice(3));filters.push(col+" = $"+bindings.length); }
+    else if(v==="is.null")filters.push(col+" is null");
+    else if(v==="not.is.null")filters.push(col+" is not null");
+    else if(v.startsWith("in.(")){
+      const xs=v.slice(4,-1).split(","); const placeholders=xs.map(x=>{bindings.push(x.replace(/^"|"$/g,"")); return "$"+bindings.length;});
+      filters.push(col+" in ("+placeholders.join(",")+")");
+    } else {
+      // Range filters for the availability query.
+      const m=/^(gte|lt)\.(.+)$/.exec(v);assert.ok(m,v);
+      bindings.push(m[2]); filters.push(col+(m[1]==="gte"?">=":"<")+"$"+bindings.length);
+    }
+  }
+  const where=filters.length?" where "+filters.join(" and "):"";
+  let rows;
+  if(method==="PATCH"){
+    assert.equal(endpoint,"onix_checkout_orders"); const x=JSON.parse(init.body);
+    bindings.push(JSON.stringify(x.payment_ui));
+    rows=(await db.query("update public.onix_checkout_orders set payment_ui=$"+bindings.length+"::jsonb"+where+" returning *",bindings)).rows;
+  } else {
+    assert.equal(method,"GET");
+    const order=url.searchParams.get("order")?.split(".");
+    const orderBy=order&&idFields.test(order[0])?" order by "+order[0]+(order[1]==="desc"?" desc":" asc"):"";
+    const limit=url.searchParams.get("limit");
+    rows=(await db.query("select to_jsonb(f) data from (select * from public."+endpoint+where+orderBy+(limit&&/^\d+$/.test(limit)?" limit "+limit:"")+") f",bindings)).rows.map(r=>r.data);
+  }
+  const accept=new Headers(init.headers).get("accept");
+  return ok(accept?.includes("vnd.pgrst.object")?(rows[0]??null):rows);
+};
+globalThis.fetch=(...args)=>fixtureFetch(...args).catch(err=>{console.error("Fixture transport rejected:",err.message);throw err;});
+async function load(source){
+  const result=await build({entryPoints:[source],absWorkingDir:process.cwd(),bundle:true,write:false,format:"cjs",platform:"node",plugins:[{
+    name:"fixture-supabase-resolver",setup(b){b.onResolve({filter:/^npm:@supabase\/supabase-js/}, ({path:p})=>({path:require.resolve(p.endsWith("/cors")?"@supabase/supabase-js/cors":"@supabase/supabase-js"),external:true})); },
+  }]});
+  const mod={exports:{}};
+  new Function("require","module","exports",result.outputFiles[0].text)(require,mod,mod.exports);
+  return mod.exports;
+}
+const checkoutURL="https://local-postgrest.example.test/functions/v1/onix-checkout";
+const browser = (f,body, query="") => edge(new Request(checkoutURL+query,{method:"POST",headers:{origin:runtime.ONIX_CHECKOUT_STAGING_ORIGIN},
+  body:JSON.stringify({requestId:f.req,proof:f.proof,...body})}));
+function hook(f, signed, claim) {
+  const ts=String(Math.floor(Date.now()/1000)), requestId="fixture-reference";
+  const sig=signed?createHmac("sha256",runtime.MP_TEST_WEBHOOK_SECRET).update(`id:${f.provider.toLowerCase()};request-id:${requestId};ts:${ts};`).digest("hex"):"0".repeat(64);
+  return edge(new Request(checkoutURL+"?type=order&data.id="+f.provider,{method:"POST",headers:{
+    "x-signature":`ts=${ts},v1=${sig}`,"x-request-id":requestId,
+  },body:JSON.stringify({status:claim})}));
+}
+const sweep = () => edge(new Request(checkoutURL,{method:"POST",headers:{authorization:"Bearer "+runtime.ONIX_CHECKOUT_STAGING_SWEEP_SECRET}}));
+
+try{
+  await db.exec(`
+    create role service_role bypassrls; create role anon; create role authenticated;
+    create table public.reservas(id uuid primary key,nome text,data_viagem date,passageiros int,cupom_aplicado text,valor_com_desconto numeric,destino text,status text);
+    create table public.reserva_passeios(emissao_id uuid,tour_key text,data_viagem date,ordem int,codigo_passeio text,nome_snapshot text,horario_snapshot text,template_key text);
+    create table public.reserva_voucher_emissoes(id uuid primary key,reserva_id uuid,request_id uuid,request_proof_hash text,status text,codigo_reserva text,idioma text,total_pessoas int,request_expires_at timestamptz);
+    create table public.reserva_voucher_acessos(emissao_id uuid,token_hash text,revogado_em timestamptz);
+    create table public.reservation_seat_confirmations(reservation_id uuid);
+    create table public.booking_terms_acceptances(reserva_id uuid,tour_keys jsonb,accepted_at timestamptz);
+    create table public.tours(key text,ativo boolean,preco numeric);
+    insert into public.tours values('escuna',true,70);
+  `);
+  const migrations="supabase/migrations";
+  const m=(await readdir(migrations)).find(x=>x.endsWith("_onix_checkout_slots.sql"));
+  assert.ok(m);await db.exec(await readFile(path.join(migrations,m),"utf8"));
+  const {rows:[{id:slot}]}=await db.query("select id from public.onix_checkout_set_slot('escuna',$1,4,null)",[slotTime]);
+  for(const f of fixtures){
+    await db.query("insert into public.reservas values($1,'Cliente Exemplo',$2,1,null,77,'Escuna fictícia','pendente')",[f.id,date]);
+    await db.query("insert into public.reserva_voucher_emissoes values($1,$2,$3,$4,'issued','TESTE001','pt',1,now()+interval '2 hours')",[f.v,f.id,f.req,sha("onix-voucher-request-v1:"+f.proof)]);
+    await db.query("insert into public.reserva_passeios values($1,'escuna',$2,1,'TESTE-ESC','Escuna fictícia','A confirmar','escuna')",[f.v,date]);
+    await db.query("insert into public.reserva_voucher_acessos values($1,$2,null)",[f.v,sha(f.token)]);
+    await db.query("insert into public.booking_terms_acceptances values($1,'[\"escuna\"]',now())",[f.id]);
+  }
+  await load("supabase/functions/onix-checkout/index.ts");
+  assert.equal(typeof edge,"function");
+  const {handleVoucherAction}=await load("supabase/functions/_shared/vouchers.ts");
+  const {createClient}=require("@supabase/supabase-js");
+  const voucherDb=createClient(runtime.SUPABASE_URL,runtime.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
+  const getVoucher=async token=>await (await handleVoucherAction("get_voucher",{access_token:token},voucherDb)).json();
+  for (const f of fixtures){
+    const opts=await (await browser(f,{action:"options"})).json();
+    assert.equal(opts.slots?.[0]?.id,slot,JSON.stringify(opts));
+    const res=await browser(f,{action:"start",method:"credit",ages:[],expectedCents:7700,slotIds:[slot],email:"nobody@example.test"});
+    const started=await res.json();assert.equal(res.status,200,JSON.stringify(started));
+    assert.equal(started.checkout.state,"pending");
+    assert.equal(started.checkout.instructions.creditUrl,"https://www.mercadopago.com.br/checkout/test-fake-only");
+    assert.equal((await getVoucher(f.token)).voucher.payment_status,"pending");
+  }
+  assert.equal(postCount,3); // one order per reservation.
+  const [a,b,c]=fixtures;
+  assert.equal((await browser(a,{action:"status"},"?status=approved")).status,200);
+  assert.equal((await getVoucher(a.token)).voucher.payment_status,"pending");
+  const gets=getCount;
+  assert.equal((await hook(a,false,"paid")).status,401);
+  assert.equal(getCount,gets);
+  assert.equal((await hook(a,true,"paid")).status,200);
+  assert.equal((await getVoucher(a.token)).voucher.payment_status,"pending"); // signed event not payment evidence
+  a.providerState="processed";
+  assert.equal((await hook(a,true,"pending")).status,200);
+  assert.equal((await hook(a,true,"paid")).status,200);
+  assert.equal((await getVoucher(a.token)).voucher.payment_status,"paid");
+  assert.equal((await getVoucher(a.token)).voucher.reservation_code,"TESTE001");
+  assert.equal((await getVoucher("f".repeat(64))).ok,false);
+  b.providerState="processed";
+  c.providerState="processed";c.wrongAmount=true;
+  assert.deepEqual(await (await sweep()).json(),{ok:true,reconciled:2,remaining:0});
+  assert.equal((await getVoucher(b.token)).voucher.payment_status,"paid");
+  assert.equal((await getVoucher(c.token)).voucher.payment_status,"payment_review");
+  const {rows}=await db.query("select event,count(*)::int n from public.onix_checkout_events group by event order by event");
+  assert.deepEqual(rows,[{event:"admin_paid",n:2},{event:"admin_payment_review",n:1},{event:"customer_paid",n:2}]);
+  assert.equal((await db.query("select remaining from public.onix_checkout_slots where id=$1",[slot])).rows[0].remaining,1);
+  assert.equal(postCount,3);
+  const {drainCheckoutNotices}=await load("supabase/functions/_shared/checkoutNoticeQueue.ts");
+  const noticeStore={
+    claim:async (lease,limit)=>(await db.query("select * from public.onix_checkout_claim_notices($1,$2)",[lease,limit])).rows,
+    finish:async (n,lease,accepted)=>(await db.query("select public.onix_checkout_finish_notice($1,$2,$3,$4) x",
+      [n.order_id,n.event,lease,accepted])).rows[0].x,
+  };
+  const seen=new Map();
+  const dryTransport=async (n,eventId)=>{
+    const order=await db.query("select state from public.onix_checkout_orders where id=$1",[n.order_id]);
+    assert.equal(order.rows[0].state,n.event==="admin_payment_review"?"payment_review":"paid");
+    seen.set(eventId,(seen.get(eventId)??0)+1);
+    return n.order_id===b.req&&n.event==="customer_paid"&&n.dispatch_attempts===1?"retry":"accepted";
+  };
+  const workers=await Promise.all([drainCheckoutNotices(noticeStore,dryTransport),drainCheckoutNotices(noticeStore,dryTransport)]);
+  assert.equal(workers.reduce((acc,r)=>acc+r.accepted,0),4);
+  assert.equal(workers.reduce((acc,r)=>acc+r.retry,0),1);
+  assert.equal(seen.size,5);
+  assert.equal((await drainCheckoutNotices(noticeStore,dryTransport)).claimed,0);
+  await db.query("update public.onix_checkout_events set next_attempt_at=now() where order_id=$1 and event='customer_paid'",[b.req]);
+  assert.deepEqual(await drainCheckoutNotices(noticeStore,dryTransport),{claimed:1,accepted:1,retry:0});
+  assert.equal(seen.get(`onix:${b.req}:customer_paid`),2);
+  assert.equal((await db.query("select count(*)::int n from public.onix_checkout_events where dispatched_at is not null")).rows[0].n,5);
+  assert.equal((await drainCheckoutNotices(noticeStore,dryTransport)).claimed,0);
+  console.log("PASS: the persisted notice queue claims each event once per lease; simulated temporary failure retries with the same id, without any real notifications.");
+  console.log("PASS: start → signed webhook → provider GET → one database settlement → same voucher and one event per channel. Browser-return status ignored, bad signature blocked, sweep works without browser, wrong amount routed to review.");
+} finally{
+  await db.close();
+}

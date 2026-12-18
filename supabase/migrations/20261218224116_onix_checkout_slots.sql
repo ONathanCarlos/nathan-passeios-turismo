@@ -55,6 +55,10 @@ create table public.onix_checkout_events (
   event text not null check (event in ('admin_paid','customer_paid','admin_payment_review')),
   created_at timestamptz not null default now(),
   dispatched_at timestamptz,
+  dispatch_attempts integer not null default 0 check (dispatch_attempts between 0 and 10),
+  dispatch_lease uuid,
+  lease_until timestamptz,
+  next_attempt_at timestamptz not null default now(),
   primary key(order_id, event)
 );
 
@@ -238,3 +242,47 @@ revoke execute on function public.onix_checkout_manual_confirmation(uuid,text,da
 from public,anon,authenticated;
 grant execute on function public.onix_checkout_manual_confirmation(uuid,text,date,uuid,integer,integer,boolean)
 to service_role;
+
+-- Durable delivery: simultaneous workers claim disjoint events. Repeated
+-- provider webhooks cannot insert a second notice with the same event key.
+create index on public.onix_checkout_events(next_attempt_at,created_at)
+  where dispatched_at is null;
+
+create function public.onix_checkout_claim_notices(p_lease uuid,p_limit integer default 10)
+returns table(order_id uuid,event text,dispatch_attempts integer)
+language sql security invoker set search_path='' as $$
+  with candidates as (
+    select e.order_id,e.event
+    from public.onix_checkout_events e
+    join public.onix_checkout_orders o on o.id=e.order_id
+    where p_lease is not null and e.dispatched_at is null and e.dispatch_attempts<10
+      and (e.lease_until is null or e.lease_until<=now())
+      and e.next_attempt_at<=now()
+      and case when e.event='admin_payment_review' then o.state='payment_review' else o.state='paid' end
+    order by e.next_attempt_at,e.created_at,e.order_id,e.event
+    limit greatest(0,least(coalesce(p_limit,0),25))
+    for update of e skip locked
+  )
+  update public.onix_checkout_events e
+  set dispatch_lease=p_lease,lease_until=now()+interval '2 minutes',dispatch_attempts=e.dispatch_attempts+1
+  from candidates c where e.order_id=c.order_id and e.event=c.event
+  returning e.order_id,e.event,e.dispatch_attempts;
+$$;
+
+create function public.onix_checkout_finish_notice(p_order uuid,p_event text,p_lease uuid,p_delivered boolean)
+returns boolean language sql security invoker set search_path='' as $$
+  with touched as (
+    update public.onix_checkout_events e
+    set dispatched_at=case when p_delivered then clock_timestamp() else null end,
+      next_attempt_at=now() + (least(900, 15 * (2 ^ e.dispatch_attempts)::int) * interval '1 second'),
+      dispatch_lease=null,lease_until=null
+    where e.order_id=p_order and e.event=p_event and e.dispatch_lease=p_lease
+      and e.lease_until>now() and e.dispatched_at is null and p_delivered is not null
+    returning 1
+  )
+  select exists(select 1 from touched);
+$$;
+revoke execute on function public.onix_checkout_claim_notices(uuid,integer),
+  public.onix_checkout_finish_notice(uuid,text,uuid,boolean) from public,anon,authenticated;
+grant execute on function public.onix_checkout_claim_notices(uuid,integer),
+  public.onix_checkout_finish_notice(uuid,text,uuid,boolean) to service_role;

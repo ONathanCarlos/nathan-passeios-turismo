@@ -48,3 +48,20 @@ solicitação não é confirmada pelos dois caminhos. Os testes descartáveis
 cobrem manual primeiro, checkout primeiro, repetição e reversão. Ainda é
 necessário validar o encaixe com as rotinas legadas no ambiente integrado e
 conferir o saldo inicial com o parceiro. Produção permanece desligada.
+
+## Validação integrada de aprovação e fila
+
+`docs/testing/onix-checkout-integration.mjs` executa o código das Edge Functions
+sobre PostgreSQL descartável com dados fictícios e serviços interceptados.
+Verifica emissão, notificação assinada, consulta independente, confirmação
+fora da aba do cliente, bloqueio de valor divergente, reenvio sem duplicar
+vagas/eventos e o mesmo voucher privado mudando de status. A fila de avisos
+tem reserva por trabalhador, retomada e uma chave estável por evento. A
+entrega foi simulada; nenhuma notificação chegou a aparelho real e nenhum
+e-mail ou WhatsApp foi enviado.
+
+Para ativação ainda faltam o ambiente real, o adaptador produtivo protegido
+por chave de ativação, o agendador independente do navegador, o transporte
+Android ligado à fila com teste no aparelho e, se incluído no lançamento,
+o remetente Resend e seu teste privado. As credenciais devem permanecer no
+cofre do servidor, nunca no projeto frontend nem no chat.
