@@ -7,6 +7,7 @@ on:
       - src/pages/OnixTestCheckout.tsx
       - src/test/onixTestCheckout.test.ts
       - src/test/onixTestCheckoutFlow.test.tsx
+      - src/test/onixDirectAvailabilityFlow.test.tsx
       - supabase/functions/_shared/onixTestCheckout.ts
       - '.github/workflows/onix-escuna-build-test.yml'
 permissions:
@@ -23,6 +24,6 @@ jobs:
       - name: Versões declaradas no projeto (lock npm preexistente desatualizado)
         run: npm install --no-audit --no-fund
       - name: Testar regras do checkout
-        run: npm test -- src/test/onixTestCheckout.test.ts src/test/onixTestCheckoutFlow.test.tsx
+        run: npm test -- src/test/onixTestCheckout.test.ts src/test/onixTestCheckoutFlow.test.tsx src/test/onixDirectAvailabilityFlow.test.tsx
       - name: Compilar site com rota desligada por padrão
         run: npm run build
