@@ -13,11 +13,10 @@ Os registros ficam só na memória e desaparecem ao fechar o processo.
    referência, ID da ordem, moeda, método e valor integral.
 5. Só então confirme manualmente a pré-reserva. A confirmação repete a consulta.
 
-O teste do GitHub usa apenas GET nas duas ordens de teste já executadas.
-Ele exercita consulta e confirmação no painel com o resultado real do sandbox
-sem gerar pedidos adicionais. A rotina de criação e de recusa é exercitada
-localmente com provedor simulado; o Pix e o cartão reais de teste foram
-exercitados separadamente antes deste painel. Não se deve usar o piloto como
+O teste do GitHub consulta as duas ordens anteriores de sandbox e emite dois
+exemplos fictícios uma vez, com chaves estáveis: um Pix aprovado pelo simulador
+e um checkout de cartão apenas criado. A aprovação de cartão foi verificada
+na ordem anterior, sem usar dados reais. Não se deve usar o piloto como
 servidor público. O link de cartão de sandbox não é garantia de que o gateway
 já exclua todos os outros meios em produção; o reconciliador rejeita meios
 divergentes.

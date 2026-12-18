@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 export const prices = { pix: 5000, credit: 7700 }; // Valores fictícios, não são preços do catálogo.
 export const priorReferences = { pix: "onix-escuna-pix-sandbox-20261218-01", credit: "onix-escuna-sandbox-20261218-01" };
@@ -102,12 +102,16 @@ export function createDesk(provider, context = {}) {
   const busy = new Set();
   const replay = context.replay === true;
   const date = context.date || '2026-12-18';
+  const testRun = /^[a-z0-9-]{1,14}$/.test(context.testRun || '') ? context.testRun : null;
   function create(method) {
     if (!(method === 'pix' || method === 'credit')) fail('Escolha Pix ou crédito.');
     if (records.size >= 12) fail('Limite deste ensaio atingido.');
     const id = randomUUID();
+    if (testRun && Array.from(records.values()).some(r => r.method === method)) fail('O ensaio permite uma emissão por método.');
+    const reference = replay ? priorReferences[method] : testRun ? 'onix-adm-emissao-' + testRun + '-' + method : 'onix-adm-test-' + id;
+    const key = testRun ? createHash('sha256').update(reference).digest('hex').slice(0,48) : randomUUID();
     const r = { id, method, total: prices[method], checked: false, booking: 'pre', payment: 'unreleased',
-      reference: replay ? priorReferences[method] : 'onix-adm-test-' + id, idempotencyKey: randomUUID() };
+      reference, idempotencyKey: key };
     records.set(id, r);
     return view(r);
   }
