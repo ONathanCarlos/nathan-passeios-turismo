@@ -1,3 +1,4 @@
+import { checkoutStaging, OnlineCheckoutReturn } from "@/components/OnlineCheckout";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -116,6 +117,7 @@ const App = () => (
               <Route path="/pacotes/:key" element={<PacoteDetalhes />} />
               <Route path="/sobre-nos" element={<SobreNos />} />
               <Route path="/calendario-cruzeiros-2026-2027" element={<CruiseCalendar />} />
+              {checkoutStaging && <Route path="/pagamento/retorno-teste" element={<OnlineCheckoutReturn />} />}
               <Route path="/v" element={<Vouchers />} />
               <Route path="/vouchers" element={<Vouchers />} />
               <Route path="/termos-de-uso" element={<BookingTerms />} />

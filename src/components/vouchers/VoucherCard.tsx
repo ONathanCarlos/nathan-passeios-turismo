@@ -8,6 +8,7 @@ import { CABIN_ADDRESS, CABIN_CHECK_IN_DEADLINE, CABIN_ROUTE_URL, hasCabinCheckI
 import { cmsTourPhotos } from "@/lib/tourMedia";
 import { getTour, isTourKey } from "@/lib/tours";
 import { VOUCHER_COPY } from "@/lib/vouchers";
+import { voucherPaymentDisplay } from "@/lib/voucherPaymentDisplay";
 import "./voucher-card.css";
 
 interface Props {
@@ -47,6 +48,7 @@ export const VoucherCard = forwardRef<HTMLDivElement, Props>(({ voucher, item, l
   const [failedCover, setFailedCover] = useState<string>();
   const [logoFailed, setLogoFailed] = useState(false);
   const copy = VOUCHER_COPY[lang];
+  const payment = voucherPaymentDisplay(voucher.payment_status, lang);
   const [cabin, until, departure, map, operator, contact] = LABELS[lang];
   const isEscuna = item.tour_key === "escuna";
   const showCabin = hasCabinCheckIn(item.tour_key);
@@ -71,6 +73,9 @@ export const VoucherCard = forwardRef<HTMLDivElement, Props>(({ voucher, item, l
         <p className="onix-voucher-kicker">{copy.reservationVoucher}</p>
         <h2>{item.name}</h2>
         {isEscuna && <p className="onix-voucher-muted">{operator}</p>}
+        {payment && (
+          <p role="status" className="onix-voucher-payment" data-payment-state={payment.status}>{payment.label}</p>
+        )}
         <dl className="onix-voucher-code">
           <div><dt>{copy.reservationCode}</dt><dd>{voucher.reservation_code}</dd></div>
           <div><dt>{copy.itemCode}</dt><dd>{item.code}</dd></div>
@@ -92,7 +97,7 @@ export const VoucherCard = forwardRef<HTMLDivElement, Props>(({ voucher, item, l
           <a href={`/passeios/${encodeURIComponent(item.tour_key)}`} target="_blank" rel="noreferrer">{copy.tourDetails}</a>
           <a href={`https://wa.me/${number}`} target="_blank" rel="noreferrer">{contact}</a>
         </div>
-        <p className="onix-voucher-muted onix-voucher-note">{copy.bookingNotice}</p>
+        <p className="onix-voucher-muted onix-voucher-note">{payment?.note ?? copy.bookingNotice}</p>
       </div>
     </div>
   );

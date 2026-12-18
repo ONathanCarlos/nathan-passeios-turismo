@@ -34,3 +34,6 @@
 .onix-voucher-links a { display:inline-flex; align-items:center; min-height:36px; padding:5px 9px; color:#83f2eb; background:#10252e; border:1px solid #2e4758; border-radius:8px; font-size:.82rem; font-weight:700; text-decoration:none; }
 .onix-voucher-links a:hover, .onix-voucher-links a:focus-visible { text-decoration:underline; }
 .onix-voucher-note { margin-top:11px; }
+.onix-voucher-payment { display:table; max-width:100%; padding:6px 10px; margin-top:10px; border:1px solid #6e5325; border-radius:7px; background:#382b17; color:#ffe2a9; font-size:.82rem; line-height:1.3; font-weight:800; }
+.onix-voucher-payment[data-payment-state="paid"] { border-color:#3c7f71; background:#153f36; color:#bdfdeb; }
+.onix-voucher-payment[data-payment-state="closed"] { border-color:#6c7e8b; background:#293641; color:#e2edf2; }

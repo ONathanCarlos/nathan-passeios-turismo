@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.admin-push-android]
 verify_jwt = false
+
+[functions.onix-checkout]
+verify_jwt = false

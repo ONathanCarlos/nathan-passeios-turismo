@@ -334,7 +334,10 @@ export async function saveVoucherMessageInDb(input: {
   }
 }
 
+export type VoucherPaymentStatus = "pending" | "paid" | "payment_review" | "closed";
+
 export interface PublicVoucher {
+  payment_status?: VoucherPaymentStatus;
   reservation_code: string;
   language: Lang;
   passenger_name: string;

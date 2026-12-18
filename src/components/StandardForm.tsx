@@ -1,3 +1,4 @@
+import { OnlineCheckout, checkoutStaging, safeCheckoutVoucherPath, type CheckoutReview } from "./OnlineCheckout";
 import { TourAvailability } from "@/components/TourAvailability";
 import { availabilityCopy, isCountedTour, isTravelDate } from "@/lib/tourAvailability";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -181,6 +182,7 @@ type StandardOutput = {
   text: string;
   rows: { label: string; value: string }[];
   voucherWarning?: boolean;
+  checkout?: CheckoutReview;
 };
 
 type PendingVoucherRequest = {
@@ -683,7 +685,11 @@ export const StandardForm = ({
     // ===== Mensagem WhatsApp: estrutura e rótulos SEMPRE em português =====
     // Dados digitados pelo cliente permanecem exatamente como inseridos.
     const msgTitle = titlePt || (tourKey ? getTour(tourKey, "pt").title : title);
-    const lines = [`🚤 NOVA RESERVA — ${msgTitle}`];
+    const lines = [
+      `🚤 NOVA PRÉ-RESERVA — ${msgTitle}`,
+      "Status: aguardando pagamento e confirmação da Ônix. Nenhuma cobrança foi feita nesta etapa; a vaga ainda não está garantida.",
+      "",
+    ];
     if (isPackage && packageTourNames?.length) {
       lines.push(`Passeios incluídos: ${packageTourNames.join(" & ")}.`);
     }
@@ -732,7 +738,7 @@ export const StandardForm = ({
         if (item.kind === "total") lines.push(`💰 TOTAL A PAGAR: ${formatBRL(item.amount)}`);
       }
     }
-    lines.push(`💳 Forma de pagamento: ${PAYMENT_PT[payment as PaymentMethod]}`);
+    lines.push(`💳 Forma de pagamento: ${PAYMENT_PT[payment as PaymentMethod]} (preferência informada)`);
     if (cabinCheckIn) {
       lines.push(
         "",
@@ -740,6 +746,7 @@ export const StandardForm = ({
         `🕐 Horário do Check-in: até às ${CABIN_CHECK_IN_DEADLINE}. Falar com Nathan ou Mary.`,
       );
     }
+    lines.push("", "Podem confirmar a disponibilidade e me orientar sobre o pagamento, por favor?");
     const messageBase = lines.join("\n");
     const voucherTourKeys = packageTourKeys?.length ? packageTourKeys : tourKey ? [tourKey] : [];
     const totalPeople = Math.max(1, (parseInt(pax, 10) || 0) + (!adultsOnly && hasKids === "yes" ? kidsN : 0));
@@ -826,6 +833,7 @@ export const StandardForm = ({
       };
       setPendingVoucher(pending);
       let issuedMessage: string | null = null;
+      let voucherLink = "";
       for (let attempt = 0; attempt < 3 && !issuedMessage; attempt += 1) {
         try {
           const issued = await issueReservaVouchers({
@@ -840,6 +848,7 @@ export const StandardForm = ({
             messageBase: pending.messageBase,
           });
           issuedMessage = issued.message;
+          voucherLink = issued.voucher_url;
         } catch {
           if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
         }
@@ -847,7 +856,15 @@ export const StandardForm = ({
       if (issuedMessage) {
         setSavingReservation(false);
         setPendingVoucher(null);
-        setOutput({ text: issuedMessage, rows });
+        const clickPayment = payment === "pix" || payment === "credit" ? payment : null;
+        const checkout: CheckoutReview | undefined = checkoutStaging && clickPayment && priceInfo &&
+          voucherTourKeys.every(key => !/(^|[_-])lancha($|[_-])/i.test(key)) ? {
+            requestId: pending.requestId, proof: pending.requestProof, voucherPath: safeCheckoutVoucherPath(voucherLink),
+            expectedCents: Math.round(priceInfo.final * 100), method: clickPayment,
+            ages: !adultsOnly && hasKids === "yes" ? ages.slice(0,kidsN).map(Number) : [],
+            packageKey, qrKey: tourKey ? loadQrPromoForTour(tourKey)?.campaign : undefined,
+          } : undefined;
+        setOutput({ text: issuedMessage, rows, checkout });
         return;
       }
       await saveVoucherMessageInDb({
@@ -917,7 +934,7 @@ export const StandardForm = ({
         {!adminOn && <PromoBanner lang={lang} tourKey={tourKey} />}
         <div>
           <PageShell title={title} lang={lang} onLangChange={onLangChange} onBack={onBack} backgroundImage={backgroundImage} wide step={3} heading={BOOKING_COPY[lang].reviewTitle} subheading={BOOKING_COPY[lang].reviewSubtitle} showPublicHeader={!adminOn}>
-            <SummaryOutput text={output.text} rows={output.rows} cabinCheckIn={cabinCheckIn} cabinTourNames={mixedCabinTours.map((key) => getTour(key, lang).title)} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
+            <SummaryOutput checkout={output.checkout ? <OnlineCheckout review={output.checkout} lang={lang} onStarted={()=>setOutput(null)}/> : undefined} text={output.text} rows={output.rows} cabinCheckIn={cabinCheckIn} cabinTourNames={mixedCabinTours.map((key) => getTour(key, lang).title)} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={LABELS[lang].totalDue} onSend={handleReservationSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
           </PageShell>
         </div>
       </>

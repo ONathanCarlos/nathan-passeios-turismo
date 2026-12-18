@@ -318,9 +318,20 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
       if (reservationError || itemsError || !reservation || !Array.isArray(items) || items.length === 0) {
         return json({ ok: false, error: "not_found" }, 404);
       }
+      // A voucher is not a payment receipt by default. Only the trusted
+      // order reconciler can write this private state. The bearer token above
+      // has already been checked; no provider ID or payer details are exposed.
+      let paymentStatus: string | undefined;
+      if (Deno.env.get("ONIX_CHECKOUT_VOUCHER_STATUS") === "1") {
+        const { data: order, error: orderError } = await supabase.from("onix_checkout_orders")
+          .select("state").eq("reservation_id", issuance.reserva_id).maybeSingle();
+        if (orderError) return json({ ok: false, error: "payment_status_unavailable" }, 503);
+        if (order && ["pending", "paid", "payment_review", "closed"].includes(order.state)) paymentStatus = order.state;
+      }
       return json({
         ok: true,
         voucher: {
+          ...(paymentStatus ? { payment_status: paymentStatus } : {}),
           reservation_code: issuance.codigo_reserva,
           language: issuance.idioma,
           passenger_name: reservation.nome,

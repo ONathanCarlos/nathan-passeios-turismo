@@ -1,3 +1,4 @@
+import { OnlineCheckout, checkoutStaging, safeCheckoutVoucherPath, type CheckoutReview } from "./OnlineCheckout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CmsTour } from "@/lib/cms";
 import { pickLang } from "@/lib/cms";
@@ -80,7 +81,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
   const [retryingVoucher, setRetryingVoucher] = useState(false);
   const [pendingVoucher, setPendingVoucher] = useState<PendingLunchVoucher | null>(null);
   const voucherCredentials = useRef<{ requestId: string; requestProof: string; fingerprint: string } | null>(null);
-  const [output, setOutput] = useState<{ text: string; rows: { label: string; value: string }[]; voucherWarning?: boolean } | null>(null);
+  const [output, setOutput] = useState<{ text: string; rows: { label: string; value: string }[]; voucherWarning?: boolean; checkout?: CheckoutReview } | null>(null);
 
   const parsedCount = Number(guestCount);
   const countIsValid = Number.isInteger(parsedCount) && parsedCount >= 1 && parsedCount <= 8;
@@ -258,6 +259,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     };
     setPendingVoucher(pending);
     let issuedMessage: string | null = null;
+    let voucherLink = "";
     for (let attempt = 0; attempt < 3 && !issuedMessage; attempt += 1) {
       try {
         const issued = await issueReservaVouchers({
@@ -271,6 +273,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
           messageBase: pending.messageBase,
         });
         issuedMessage = issued.message;
+        voucherLink = issued.voucher_url;
       } catch {
         if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
       }
@@ -278,7 +281,11 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     setSaving(false);
     if (issuedMessage) {
       setPendingVoucher(null);
-      setOutput({ text: issuedMessage, rows });
+      const checkout: CheckoutReview | undefined = checkoutStaging && tour.key === "almoco" && (payment === "pix" || payment === "credit")
+        ? { requestId: pending.requestId, proof: pending.requestProof, method:payment, ages:[],
+            expectedCents:Math.round(finalAmounts.total*100), voucherPath:safeCheckoutVoucherPath(voucherLink) }
+        : undefined;
+      setOutput({ text: issuedMessage, rows, checkout });
       return;
     }
     await saveVoucherMessageInDb({
@@ -321,7 +328,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
   if (output) {
     return (
       <PageShell title={title} lang={lang} onLangChange={onLangChange} onBack={onBack} backgroundImage={tour.imagem_url || undefined} wide step={3} heading={LUNCH_SHELL_COPY[lang].reviewTitle} subheading={LUNCH_SHELL_COPY[lang].reviewSubtitle}>
-        <SummaryOutput text={output.text} rows={output.rows} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={TEXT[lang].total} onSend={handleSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
+        <SummaryOutput checkout={output.checkout ? <OnlineCheckout review={output.checkout} lang={lang} onStarted={()=>setOutput(null)}/> : undefined} text={output.text} rows={output.rows} tourTitle={title} lang={lang} onReset={onBack} totalRowLabel={TEXT[lang].total} onSend={handleSent} voucherWarning={output.voucherWarning} onRetryVoucher={pendingVoucher ? retryVoucherIssue : undefined} retryingVoucher={retryingVoucher} />
       </PageShell>
     );
   }
