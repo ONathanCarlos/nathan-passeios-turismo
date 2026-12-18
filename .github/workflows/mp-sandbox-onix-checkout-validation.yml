@@ -1,0 +1,60 @@
+name: Validar o adaptador do checkout Ônix no Mercado Pago de teste
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-onix-checkout-validation.yml']
+permissions: {}
+concurrency: mp-sandbox-onix-checkout-validation
+jobs:
+  sandbox:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: mp-sandbox
+    steps:
+      - name: Carregar adaptador revisado no rascunho
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/onix_runtime" node@24.11.1
+          mkdir -p "$RUNNER_TEMP/onix_adapter"
+          for file in checkoutGateway checkoutOrder checkoutQuote centralPierDates tourAvailability; do
+            curl --fail --silent --show-error --proto '=https' \
+              "https://raw.githubusercontent.com/ONathanCarlos/nathan-passeios-turismo/e375789a563d91f158aba1d5b542d722ad72c460/supabase/functions/_shared/$file.ts" \
+              -o "$RUNNER_TEMP/onix_adapter/$file.ts"
+          done
+      - name: Emitir somente ordens de teste e verificar Pix, checkout e conciliação
+        env:
+          MP_TEST_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/onix_adapter"
+          "$RUNNER_TEMP/onix_runtime/node_modules/.bin/node" --no-warnings --input-type=module <<'NODE'
+          import { sandboxGateway } from "./checkoutGateway.ts";
+          const messages = new Set(["sandbox_seller_not_verified","sandbox_not_configured","invalid_sandbox_checkout","provider_order_unverified","provider_unavailable_do_not_retry_with_new_key","missing_pix","missing_credit","unconfirmed_pix","unexpected_card_state"]);
+          try {
+            const gateway = await sandboxGateway(process.env.MP_TEST_ACCESS_TOKEN);
+            const returnUrl = "https://onix-escuna-pagamento-teste.sugarylemon256.chatgpt.site/pagamento/retorno-teste";
+            const pix = {orderKey:"162b746e-91ee-4d68-81e1-03dd2b020025",lineTitle:"Escuna",cents:5000,method:"pix",returnUrl};
+            const result = await gateway.start(pix);
+            if (!result.instructions?.pixCode || !result.instructions?.pixImage) throw Error("missing_pix");
+            console.log("Pix de testes: QR e copia e cola recebidos e validados; sem pagamento bancário.");
+            const review = { gatewayId:result.orderId,externalReference:"onix-"+pix.orderKey,totalCents:pix.cents,method:pix.method };
+            for(let i=0;i<8;i++){
+              const current=await gateway.read(review);
+              if(current.result==="paid"){console.log("Pix de testes: aprovado em consulta independente.");break;}
+              if(current.result!=="pending" || i===7)throw Error("unconfirmed_pix");
+              await new Promise(r=>setTimeout(r,3500));
+            }
+            const credit={...pix,orderKey:"a9eef8f4-64db-44ce-8274-ab4baa1b4b0c",cents:7700,method:"credit"};
+            const card=await gateway.start(credit);
+            if (!card.instructions?.creditUrl) throw Error("missing_credit");
+            const checked = await gateway.read({gatewayId:card.orderId,externalReference:"onix-"+credit.orderKey,totalCents:credit.cents,method:credit.method});
+            if(checked.result!=="pending")throw Error("unexpected_card_state");
+            console.log("Cartão de testes: link oficial gerado; nenhuma cobrança real ou cartão utilizado.");
+          } catch(e) {
+            console.error("Teste não confirmado: "+(messages.has(e.message) ? e.message : "falha_sem_detalhes_sensiveis"));
+            process.exitCode=1;
+          }
+          NODE
