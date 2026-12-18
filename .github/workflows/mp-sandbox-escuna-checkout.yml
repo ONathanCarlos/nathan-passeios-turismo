@@ -39,7 +39,7 @@ jobs:
               body = None
               if method == "POST":
                   headers["Content-Type"] = "application/json"
-                  headers["X-Idempotency-Key"] = "a9366a27-6ffc-45f3-9fc1-79b8e5abb808"
+                  headers["X-Idempotency-Key"] = "b387d2a3-118f-4c72-adaa-e290d3d53813"
                   body = json.dumps(payload).encode()
               try:
                   with opener.open(Request(url, data=body, headers=headers, method=method), timeout=15) as res:
@@ -67,7 +67,7 @@ jobs:
           types = {m.get("payment_type_id") for m in methods if isinstance(m, dict) and isinstance(m.get("payment_type_id"), str) and re.fullmatch(r"[a-z_]{2,40}",m["payment_type_id"])}
           if "credit_card" not in types:
               raise SystemExit("Crédito não consta no ambiente. Ordem bloqueada.")
-          excluded = ["ticket", "debit_card", "bank_transfer", "account_money", "wallet"]
+          excluded = ["ticket"]
           payload = {
               "type": "online", "processing_mode": "manual", "total_amount": "77.00",
               "external_reference": "onix-escuna-sandbox-20261218-01",
