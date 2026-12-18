@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   BrowserRouter,
+  Link,
   Route,
   Routes,
   useLocation,
@@ -23,8 +24,23 @@ import NotFound from "./pages/NotFound.tsx";
 import { ScrollToTopFab } from "@/components/ScrollToTopFab";
 import { GlobalFloatingActions } from "@/components/GlobalFloatingActions";
 import { bootCmsCache, forceRefreshCms, subscribeCmsCache } from "@/lib/cmsCache";
-import { initAdminAuth } from "@/lib/adminAuth";
+import { initAdminAuth, useIsAdmin } from "@/lib/adminAuth";
 import { isQr20Remembered, parseQrFromUrl } from "@/lib/qrPromo";
+
+const testCheckout = import.meta.env.DEV && import.meta.env.VITE_ONIX_TEST_CHECKOUT === "1";
+const TestCheckout = lazy(() => import("./pages/OnixTestCheckout.tsx").then(m => ({default:m.OnixTestCheckout})));
+const TestCheckoutAdmin = lazy(() => import("./pages/OnixTestCheckout.tsx").then(m => ({default:m.OnixTestCheckoutAdmin})));
+const TestCheckoutLinks = () => {
+  const admin = useIsAdmin();
+  const {pathname} = useLocation();
+  if (pathname.includes("pagamento-teste") || pathname.includes("pagamentos-teste")) return null;
+  if (!admin && !/^\/passeios\/escuna(?:\/reserva)?$/.test(pathname)) return null;
+  return <aside className="mx-auto max-w-md p-4 text-center">
+    <Link className="text-turquoise underline" to={admin?"/admin/pagamentos-teste":"/passeios/escuna/pagamento-teste"}>
+      {admin?"ADM de pagamentos de teste":"Testar pagamento online da escuna"}
+    </Link>
+  </aside>;
+};
 
 const queryClient = new QueryClient();
 
@@ -120,10 +136,13 @@ const App = () => (
               <Route path="/vouchers" element={<Vouchers />} />
               <Route path="/termos-de-uso" element={<BookingTerms />} />
               <Route path="/admin" element={<Admin />} />
+              {testCheckout && <Route path="/passeios/escuna/pagamento-teste" element={<TestCheckout />} />}
+              {testCheckout && <Route path="/admin/pagamentos-teste" element={<TestCheckoutAdmin />} />}
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
 
+          {testCheckout && <TestCheckoutLinks />}
           <GlobalFloatingActions />
           <ScrollToTopFab />
         </BrowserRouter>
