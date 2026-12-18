@@ -50,6 +50,7 @@ jobs:
                   known = ("invalid_email_for_sandbox","required_properties","property_value","property_type","unsupported_properties","invalid_profile_status","minimum_properties","invalid_properties")
                   b = err.read(32000)
                   codes = [c for c in known if c.encode() in b]
+                  codes += [p for p in ("not_allowed_types", "max_installments", "payer.email", "idempotency", "rejected", "expiration_time") if p.encode() in b]
                   raise SystemExit(f"{label}: HTTP {err.code}. Códigos reconhecidos: {', '.join(codes) or '-'}")
               except (URLError, TimeoutError, ValueError):
                   raise SystemExit(label + ": sem resposta verificável.")
@@ -66,7 +67,7 @@ jobs:
           types = {m.get("payment_type_id") for m in methods if isinstance(m, dict) and isinstance(m.get("payment_type_id"), str) and re.fullmatch(r"[a-z_]{2,40}",m["payment_type_id"])}
           if "credit_card" not in types:
               raise SystemExit("Crédito não consta no ambiente. Ordem bloqueada.")
-          excluded = sorted((types - {"credit_card", "digital_wallet"}) | {"wallet", "account_money", "bank_transfer", "debit_card", "ticket"})
+          excluded = ["ticket", "debit_card", "bank_transfer", "account_money", "wallet"]
           payload = {
               "type": "online", "processing_mode": "manual", "total_amount": "77.00",
               "external_reference": "onix-escuna-sandbox-20261218-01",
@@ -82,7 +83,7 @@ jobs:
           if (verify.get("id") != oid or str(verify.get("user_id")) != seller or verify.get("currency") != "BRL"
               or verify.get("external_reference") != payload["external_reference"] or str(verify.get("total_amount")) != "77.00"
               or verify.get("status") != "created" or str(verify.get("total_paid_amount")) not in {"0","0.0","0.00"}
-              or verify.get("transactions", {}).get("payments", [])):
+              or (verify.get("transactions") or {}).get("payments", [])):
               raise SystemExit("Dados da ordem não conferem ou a ordem já foi usada. Nenhum link liberado.")
           link = order.get("checkout_url", "")
           url = urlsplit(link)
