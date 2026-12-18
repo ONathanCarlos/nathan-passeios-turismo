@@ -101,14 +101,11 @@ export function OnixTestCheckout(){
  useEffect(()=>{
    if(!key)return;
    void refresh(true);
-   const timer=window.setInterval(()=>void refresh(false),5000);
+   // One timer avoids the 5s status request blocking the fresh provider check.
+   let ticks=0;
+   const timer=window.setInterval(()=>void refresh(++ticks % 6 === 0),5000);
    return ()=>clearInterval(timer);
  },[key,refresh]);
- useEffect(()=>{
-   if(!key||!["pending","releasing"].includes(check?.state??""))return;
-   const timer=window.setInterval(()=>void refresh(true),30_000);
-   return ()=>clearInterval(timer);
- },[key,check?.state,refresh]);
  async function submit(e:FormEvent<HTMLFormElement>){
    e.preventDefault();if(busy||!stock?.open||!partyValid||party>stock.available||quote===null)return;
    const input=new FormData(e.currentTarget);
