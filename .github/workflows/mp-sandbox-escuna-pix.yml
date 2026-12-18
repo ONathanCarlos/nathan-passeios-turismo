@@ -1,0 +1,107 @@
+name: Mercado Pago - Pix fictício da Escuna
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-escuna-pix.yml']
+permissions: {}
+concurrency: mp-sandbox-escuna-pix
+jobs:
+  pix:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: mp-sandbox
+    steps:
+      - name: Conferir emissão e aprovação automática do Pix de teste
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time
+          from decimal import Decimal, InvalidOperation
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlsplit
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          token = os.environ.get("MP_SANDBOX_ACCESS_TOKEN", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,400}", token):
+              raise SystemExit("Credencial ausente ou em formato inesperado.")
+          opener = build_opener(NoRedirect())
+          api = "https://api.mercadopago.com/v1/orders"
+          reference = "onix-escuna-pix-sandbox-20261218-01"
+          def request(url, label, body=None, expected=(200,)):
+              headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+              if body is not None:
+                  headers.update({"Content-Type": "application/json", "X-Idempotency-Key": "030d71e0-b0e9-4d23-bff3-ef1a4dac6ec5"})
+              req = Request(url, data=None if body is None else json.dumps(body).encode(), headers=headers, method="GET" if body is None else "POST")
+              try:
+                  with opener.open(req, timeout=12) as result:
+                      if result.status not in expected:
+                          raise SystemExit(label + ": código HTTP inesperado.")
+                      return json.loads(result.read(1_000_000))
+              except HTTPError as err:
+                  b = err.read(32_000).lower()
+                  known = ("unsupported_properties","property_value","property_type","invalid_email_for_sandbox","invalid_profile_status","forbidden","required_properties","minimum_properties","processing_mode","payment_method","transactions","idempotency","invalid_credentials","payment_method_not_found","invalid_payment_method","unauthorized")
+                  codes = [c for c in known if c.encode() in b]
+                  raise SystemExit(f"{label}: HTTP {err.code}. Sinais reconhecidos: {', '.join(codes) or '-'}")
+              except (URLError, TimeoutError, ValueError):
+                  raise SystemExit(label + ": resposta não verificável.")
+          me = request("https://api.mercadolibre.com/users/me", "Identificação da conta")
+          seller = str(me.get("id",""))
+          if "test_user" not in (me.get("tags") or []) or me.get("site_id") != "MLB" or not re.fullmatch(r"[0-9]+", seller):
+              raise SystemExit("Conta de teste brasileira não confirmada. Nenhuma ordem emitida.")
+          amount = Decimal("50.00")
+          payload = {
+              "type": "online", "processing_mode": "automatic",
+              "external_reference": reference, "total_amount": "50.00",
+              "payer": {"email": "test_payer@example.com", "first_name": "APRO"},
+              "transactions": {"payments": [{"amount": "50.00", "payment_method": {"id": "pix", "type": "bank_transfer"}}]},
+          }
+          created = request(api, "Criação do Pix de teste", payload, (200,201))
+          oid = created.get("id", "")
+          if not re.fullmatch(r"ORD(?:TST)?[A-Z0-9]{26}", oid):
+              raise SystemExit("O formato da ordem não pôde ser atestado. Nenhum código exibido.")
+          def value(x):
+              try:
+                  return Decimal(str(x))
+              except InvalidOperation:
+                  return None
+          def verify(order):
+              if (order.get("id") != oid or str(order.get("user_id")) != seller
+                  or order.get("external_reference") != reference or value(order.get("total_amount")) != amount
+                  or order.get("country_code") not in {"BRA","BR"} and order.get("currency") != "BRL"):
+                  raise SystemExit("Dados da ordem não conferem com o teste.")
+              options = (order.get("transactions") or {}).get("payments") or []
+              if len(options) != 1:
+                  raise SystemExit("A resposta não trouxe uma tentativa única de Pix.")
+              p = options[0]
+              method = p.get("payment_method") or {}
+              if method.get("id") != "pix" or method.get("type") != "bank_transfer" or value(p.get("amount")) != amount:
+                  raise SystemExit("A transação não corresponde ao Pix de teste.")
+              return p, method
+          p, method = verify(created)
+          link = urlsplit(method.get("ticket_url") or "")
+          sandbox_link = link.scheme == "https" and link.netloc == "www.mercadopago.com.br" and link.path.startswith("/sandbox/payments/")
+          if not oid.startswith("ORDTST") and not sandbox_link:
+              raise SystemExit("O provedor não identificou o comprovante como sandbox.")
+          has_qr = bool(method.get("qr_code") or method.get("qr_code_base64"))
+          print("PIX_TESTE_CRIADO=sim")
+          print("PIX_QR_RECEBIDO=" + ("sim" if has_qr else "nao"))
+          def code(x):
+              return x if isinstance(x,str) and re.fullmatch(r"[a-z_]{2,76}",x) else "nao_informado"
+          for _ in range(18):
+              order = request(api + "/" + oid, "Consulta do Pix de teste")
+              payment, method = verify(order)
+              status = code(payment.get("status"))
+              detail = code(payment.get("status_detail"))
+              if status in {"processed","approved","failed","rejected","cancelled","canceled","expired"}:
+                  print(f"PIX_TESTE_FINAL={status},{detail}")
+                  if status in {"processed","approved"} and detail in {"accredited","approved","processed"}:
+                      break
+                  raise SystemExit("O provedor não confirmou aprovação.")
+              time.sleep(5)
+          else:
+              print(f"PIX_TESTE_AINDA_PENDENTE={status},{detail}")
+          PY
