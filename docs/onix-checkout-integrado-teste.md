@@ -17,14 +17,21 @@ A tela de teste só existe no servidor Vite de desenvolvimento quando
    com a origem exata do Supabase de teste. A função também bloqueia a
    referência conhecida de produção. O ADM usa a autenticação já existente
    (`admin-auth`) com a senha e chave do próprio projeto de teste.
-3. Rode `npm run dev` e visite o formulário de escuna; o link de teste
-   abre em `/passeios/escuna/pagamento-teste`. Entre no ADM para acessar
-   `/admin/pagamentos-teste` e defina vagas e tarifa fictícias para a data.
-4. Envie uma pré-reserva com e-mail fictício obrigatório. Ela não reduz o saldo.
-   No ADM, confira a vaga e libere. Só então as vagas ficam retidas.
-   Simule aprovação no ADM em modo mock e o cliente verá o status confirmado
-   ao voltar/atualizar, com PDF marcado TESTE e o botão de WhatsApp. No ADM,
-   o botão abre a conversa com o cliente, sem enviar automaticamente.
+3. Rode `npm run dev` e visite `/passeios/escuna/pagamento-teste`.
+   Os dias de amanhã até 90 dias à frente (data de Búzios) começam com
+   **50 vagas de teste**, tarifa Pix fictícia de R$ 70 e sem taxa de píer.
+   Não representa a disponibilidade ou tarifa da operadora.
+4. Escolha data, número de pessoas e meio de pagamento. A tela consulta o
+   saldo atual e bloqueia grupos maiores que o saldo. Ao avançar, o servidor
+   confere em transação a quantidade, o preço e o dia, retém as vagas e prepara
+   a ordem automaticamente. Não há aprovação do ADM no fluxo do cliente.
+   No modo mock, o ADM só simula o resultado do provedor para o teste.
+   Na tela concluída, o cliente baixa o PDF marcado TESTE ou abre o WhatsApp;
+   o ADM também pode abrir a conversa com o cliente, sem enviar automaticamente.
+   Em `/admin/pagamentos-teste`, o painel mostra separadamente vagas livres,
+   retidas/em revisão e confirmadas. Informe as **vagas livres para venda**
+   exatamente como recebidas do parceiro (inclusive zero); pagamentos e
+   retenções existentes não são apagados nem subtraídos do número novamente.
 5. Em modo `sandbox`, use apenas `MP_TEST_ACCESS_TOKEN` e
    `MP_TEST_WEBHOOK_SECRET` do sandbox, num ambiente HTTPS isolado.
    A função confirma o vendedor de teste brasileiro e verifica a ordem no
@@ -43,21 +50,27 @@ A tela de teste só existe no servidor Vite de desenvolvimento quando
 
 ## Portões deliberados
 
-- A fila única de pagamento é gravada na mesma transação de confirmação, mas
-  **não há envio de Resend ou push neste branch**. O ADM de teste já mostra a
-  confirmação e os itens pendentes. Não inserir chaves até definir domínio,
-  remetente e worker idempotente; nenhum aviso externo foi enviado.
+- Na confirmação, eventos de Android e e-mail entram na fila na mesma transação.
+  O [worker de teste](onix-test-paid-delivery.md) está separado e exige
+  habilitação explícita, agendamento isolado e credenciais de teste. Nada
+  foi habilitado em produção; os eventos não presumem envio concluído.
 - Capacidade, tarifa, regras de píer e inventário são **fixtures administradas
   no teste**. Não consomem reservas reais; cupons, adaptações dos vouchers
   oficiais, sincronização com comercial e política de retenção exigem
   revisão antes de produção.
-- Se o provedor não confirmar estado terminal não pagável, a vaga não é
-  liberada ao expirar a janela local. A aprovação que chega depois da janela
-  vai para revisão, sem voucher. Há reconciliação pelo webhook e pelo botão
-  de consulta; falta validar recuperação operacional e fila periódica para
-  webhooks não entregues, estornos e ordens sem vínculo.
+- Uma retenção diminui o saldo uma vez. Se o provedor comprovar cancelamento ou
+  expiração terminal antes da confirmação, as vagas voltam uma única vez
+  no mesmo lote de saldo. Se o ADM já informou um novo saldo, uma retenção
+  antiga não aumenta a quantidade nova sozinha; confirme com o parceiro.
+  O cronômetro local pode ocultar o QR/link, mas não devolve vaga. Uma
+  aprovação tardia ou estorno informado pelo provedor exige revisão, sem
+  confirmação nova, reembolso automático ou abertura automática de vagas.
+  O ADM faz qualquer reembolso diretamente no Mercado Pago, por conta própria.
 - Antes de qualquer lançamento: teste DB/concorrência e cancelamentos num
   Supabase separado; valide webhooks, Pix e checkout exclusivo de crédito de
   ponta a ponta sem dinheiro real; vincule inventário e preço oficiais,
-  dados/política de privacidade, vouchers, avisos e Resend; obtenha aprovação
+  dados/política de privacidade, vouchers, avisos e Resend. Adicione controle
+  antiabuso (limites por sessão/identidade e monitoramento de retenções) e um
+  conciliador de ordens abandonadas independente da aba e dos webhooks. Não
+  prometa devolução no instante do vencimento local. Obtenha aprovação
   explícita para publicação. As fixtures não são reserva nem pagamento real.

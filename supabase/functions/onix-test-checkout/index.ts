@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.105.4";
 import { validAdminToken } from "../_shared/adminPushAuth.ts";
 import { isTravelDate } from "../_shared/tourAvailability.ts";
-import { LIVE_PROJECT, TERM, isMethod, mpOrderId, paidMessage, proof, quote, reference, uuid, validEmail, verifyOrder } from "../_shared/onixTestCheckout.ts";
+import { LIVE_PROJECT, TERM, isMethod, mpOrderId, paidMessage, proof, reference, uuid, validEmail, verifyOrder } from "../_shared/onixTestCheckout.ts";
 import type { Method, Order, PaymentUI } from "../_shared/onixTestCheckout.ts";
 
 const get = (s:string) => Deno.env.get(s) ?? "";
@@ -28,7 +28,7 @@ const hash=async(value:string)=>hex(await crypto.subtle.digest("SHA-256",enc.enc
 class CheckoutError extends Error { constructor(message:string,readonly status=409){super(message);} }
 const fail=(message:string,status?:number):never=>{throw new CheckoutError(message,status);};
 const text=(x:unknown,len:number)=>typeof x==="string"&&x.trim().length<=len?x.trim():"";
-const dateLocal=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
+
 type Row = {id:string; proof_hash:string; day:string; customer_name:string; email:string; phone:string; adults:number;
   child_ages:number[]; seats:number; method:Method; amount_cents:number; state:string; gateway_order:string|null;
   payment_ui:PaymentUI|null; expires_at:string|null; created_at:string};
@@ -42,7 +42,7 @@ const toCustomer=(r:Row)=>({id:r.id, day:r.day, seats:r.seats, method:r.method, 
   voucher:r.state==="paid"?{code:"TESTE-"+r.id.slice(0,8).toUpperCase(),name:r.customer_name,day:r.day,seats:r.seats,amount:r.amount_cents,message:paidMessage(r.id,r.day)}:null});
 const storage=async<T>(p:PromiseLike<{data:unknown;error:{message:string}|null}>):Promise<T>=>{
  const {data,error}=await p;
- if(error) { if (["no_seats","already_released","quote_changed_rebook","below_reserved_capacity","past_tour"].includes(error.message)) fail(error.message);
+ if(error) { if (["no_seats","already_released","quote_changed_rebook","past_tour","invalid_day","invalid_input","checkout_not_found"].includes(error.message)) fail(error.message);
   fail("storage_unavailable",503); } return data as T;
 };
 const api=async<T>(endpoint:string,payload?:unknown,idempotency?:string):Promise<T>=>{
@@ -72,12 +72,16 @@ const reconcile=async(db:Db,r:Row,id:string,owner?:string)=>{
    pixCode:next.pixCode??prior?.pixCode??null,pixImage:next.pixImage??prior?.pixImage??null,
  });
 };
-const release=async(db:Db,r:Row)=>{
- if(mode==="sandbox" && r.method==="credit" && get("ONIX_TEST_CREDIT_VERIFIED")!=="yes") fail("credit_sandbox_disabled");
+const allowedMethod=(method:Method)=>{
+ if(mode==="sandbox"&&method==="credit"&&get("ONIX_TEST_CREDIT_VERIFIED")!=="yes")fail("credit_sandbox_disabled");
+ if(mode==="sandbox"&&!get("MP_TEST_ACCESS_TOKEN"))fail("sandbox_not_configured",503);
+};
+const release=async(db:Db,r:Row,ownerChecked?:string)=>{
+ allowedMethod(r.method);
  const held=await storage<Row>(db.rpc("onix_test_release",{p_id:r.id}));
  if(!held.expires_at || Date.now()>=Date.parse(held.expires_at)) fail("release_requires_review");
  if(mode==="mock") return persist(db,held,"MOCK-"+held.id,"pending",{cardUrl:null,pixCode:null,pixImage:null,sandboxEvidence:true});
- const owner=await seller();
+ const owner=ownerChecked??await seller();
  const amount=(held.amount_cents/100).toFixed(2);
  const payer={email:"test_payer@example.com"};
  const common={type:"online",total_amount:amount,external_reference:reference(held.id),payer};
@@ -130,18 +134,29 @@ Deno.serve(async(req)=>{
   if (typeof action!=="string")fail("invalid_input",400);
   const admin=action.startsWith("admin_");
   if(admin && !(await validAdminToken(input.token,service))) fail("unauthorized",401);
-  if(action==="available"||action==="admin_set_day"||action==="request") {
-    if(!isTravelDate(input.day)||input.day<dateLocal())fail("invalid_day",400);
+  if(["available","admin_set_day","admin_stock","request"].includes(action)) {
+    if(!isTravelDate(input.day))fail("invalid_day",400);
+    const eligible=await storage<boolean>(db.rpc("onix_test_eligible_day",{p_day:input.day}));
+    if(!eligible)fail("invalid_day",400);
   }
   if(action==="admin_set_day"){
-    if(!Number.isInteger(input.seats)||input.seats<0||input.seats>50||!Number.isInteger(input.base)||input.base<100||input.base>100000)fail("invalid_input",400);
-    await storage(db.rpc("onix_test_set_day",{p_day:input.day,p_seats:input.seats,p_base:input.base,p_central:input.central===true}));
+    if(!Number.isInteger(input.seats)||input.seats<0||input.seats>50||
+      (input.base!=null&&(!Number.isInteger(input.base)||input.base<100||input.base>100000))||
+      (input.central!=null&&typeof input.central!=="boolean"))fail("invalid_input",400);
+    await storage(db.rpc("onix_test_set_day",{p_day:input.day,p_seats:input.seats,p_base:input.base??null,p_central:input.central??null}));
     return json({ok:true});
   }
-  if(action==="available") {
+  if(action==="available"||action==="admin_stock") {
     const day=await storage<{base_cents:number;central_pier:boolean}|null>(db.from("onix_test_checkout_days").select("base_cents,central_pier").eq("day",input.day).maybeSingle());
     const available=await storage<number|null>(db.rpc("onix_test_slots",{p_day:input.day}));
-    return json({ok:true,available:available??0,open:day!==null,base:day?.base_cents??null,central:day?.central_pier??false,mode});
+    if(action==="admin_stock"){
+      const bookings=await storage<{seats:number;state:string}[]>(db.from("onix_test_checkouts").select("seats,state")
+        .eq("day",input.day).in("state",["releasing","pending","paid","payment_review"]));
+      const confirmed=bookings.filter(b=>b.state==="paid").reduce((acc,b)=>acc+b.seats,0);
+      const held=bookings.filter(b=>b.state!=="paid").reduce((acc,b)=>acc+b.seats,0);
+      return json({ok:true,available:available??0,held,confirmed,base:day?.base_cents??7000,central:day?.central_pier??false});
+    }
+    return json({ok:true,available:available??0,open:true,base:day?.base_cents??7000,central:day?.central_pier??false,mode});
   }
   if(action==="admin_list") {
     const rows=await storage<Row[]>(db.from("onix_test_checkouts").select("id,day,customer_name,email,phone,seats,method,amount_cents,state,created_at").order("created_at",{ascending:false}).limit(100));
@@ -153,25 +168,35 @@ Deno.serve(async(req)=>{
   let r=await readRow(db,input.id);
   const ph=admin?"":await hash(input.proof);
   if(r && !admin && r.proof_hash!==ph)fail("not_found",404);
-  if(action==="request"&&!r) {
+  let ownerChecked:string|undefined;
+  if(action==="request"&&(!r||r.state==="review")) {
     const name=text(input.name,100),email=text(input.email,200).toLowerCase(),phone=text(input.phone,40).replace(/\D/g,"");
-    const a=input.adults,ages=input.ages,m=input.method;
+    const a=input.adults,ages=input.ages,m=input.method,expected=input.expected;
     if(name.length<2||!validEmail(email)||!/^\d{8,15}$/.test(phone)||!Number.isInteger(a)||a<1||
      !Array.isArray(ages)||ages.some(x=>!Number.isInteger(x)||x<0||x>10)||a+ages.length>50||
-     !isMethod(m)||input.accepted!==true)fail("invalid_input",400);
-    const config=await storage<{base_cents:number;central_pier:boolean}|null>(db.from("onix_test_checkout_days").select("base_cents,central_pier").eq("day",input.day).maybeSingle());
-    if(!config)fail("day_not_open");
-    const available=await storage<number|null>(db.rpc("onix_test_slots",{p_day:input.day}));
-    if((available??0)<a+ages.length)fail("no_seats");
-    const amount=quote(config!.base_cents,a,ages,m,config!.central_pier);
-    const {error}=await db.from("onix_test_checkouts").insert({id:input.id,proof_hash:ph,day:input.day,customer_name:name,email,phone,
-      adults:a,child_ages:ages,seats:a+ages.length,method:m,amount_cents:amount,terms_version:TERM});
-    if(error && error.code!=="23505")fail("storage_unavailable",503);
-    r=await readRow(db,input.id);
+     !isMethod(m)||!Number.isInteger(expected)||expected<1||input.accepted!==true)fail("invalid_input",400);
+    allowedMethod(m);
+    if(mode==="sandbox")ownerChecked=await seller(); // known bad configuration never consumes seats
+    r=await storage<Row>(db.rpc("onix_test_start",{p_id:input.id,p_proof:ph,p_day:input.day,p_name:name,p_email:email,
+      p_phone:phone,p_adults:a,p_ages:ages,p_method:m,p_expected:expected,p_terms:TERM}));
     if(!r || r.proof_hash!==ph)fail("not_found",404);
   }
   if(!r)fail("not_found",404);
   if(action==="admin_release") r=await release(db,r!);
+  else if((action==="request"||action==="refresh")&&r!.state==="releasing"){
+    const now=new Date();
+    if(r!.expires_at && Date.parse(r!.expires_at)>now.getTime()){
+      const claim=await storage<{id:string}|null>(db.from("onix_test_checkouts")
+        .update({next_customer_reconcile_at:new Date(now.getTime()+30_000).toISOString()})
+        .eq("id",r!.id).eq("state","releasing").lte("next_customer_reconcile_at",now.toISOString())
+        .select("id").maybeSingle());
+      if(claim)try{ r=await release(db,r!,ownerChecked); }catch{
+        // The provider may have received the request. Preserve this hold and
+        // retry the same idempotency key; never create a second booking/order.
+        r=await readRow(db,input.id)??r;
+      }
+    }
+  }
   else if(action==="admin_mock_paid"){
     if(mode!=="mock"||r!.state!=="pending"||r!.gateway_order!=="MOCK-"+r!.id)fail("simulation_not_allowed");
     r=await persist(db,r!,r!.gateway_order!,"paid");

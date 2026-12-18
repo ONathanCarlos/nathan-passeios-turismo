@@ -1,0 +1,49 @@
+name: Vagas automáticas da Escuna PostgreSQL
+on:
+  push:
+    branches: ['teste/checkout-integrado-escuna']
+    paths:
+      - 'supabase/migrations/*onix_test*checkout*.sql'
+      - 'docs/testing/onix-direct-stock.sql'
+      - '.github/workflows/onix-direct-stock-test.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/checkout-integrado-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: onix_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      PGDATABASE: onix_fixture
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate defaults, absolute balance, terminal transitions and RLS
+        run: psql -f docs/testing/onix-direct-stock.sql
+      - name: Compete two requests of two seats against three available
+        shell: bash
+        run: |
+          set +e
+          add() {
+            psql -v ON_ERROR_STOP=1 -c "select (public.onix_test_start('$1',repeat('a',64),(now() at time zone 'America/Sao_Paulo')::date+11,'Fixture','checkout@example.com','5511000000000',2,'{}','pix',14000,'teste')).state"
+          }
+          add 20000000-0000-4000-8000-000000000001 & a=$!
+          add 20000000-0000-4000-8000-000000000002 & b=$!
+          wait "$a"; aw=$?
+          wait "$b"; bw=$?
+          set -e
+          test "$(( (aw==0) + (bw==0) ))" -eq 1
+          test "$(psql -Atqc "select public.onix_test_slots((now() at time zone 'America/Sao_Paulo')::date+11)")" -eq 1
