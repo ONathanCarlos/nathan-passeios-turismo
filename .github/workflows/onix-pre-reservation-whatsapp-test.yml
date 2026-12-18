@@ -13,6 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm ci
+      - run: npm install --no-package-lock
       - run: npx vitest run src/test/preReservationWhatsApp.test.tsx src/test/bookingDestination.test.tsx src/test/cmsLunchBooking.test.ts src/test/cmsLunchBookingForm.test.tsx
       - run: npm run build
