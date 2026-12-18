@@ -33,10 +33,10 @@ async function call<T>(action:string,body:Record<string,unknown>={}):Promise<T>{
 const readKey=():Key|null=>{
  try {
    const fragment=new URLSearchParams(location.hash.slice(1));
+   if(location.search || fragment.has("p")) history.replaceState(history.state,"",location.pathname);
    const candidate=fragment.get("p")?{id:fragment.get("id"),proof:fragment.get("p")}:JSON.parse(sessionStorage.getItem("onix_test_checkout")??"null");
    if(!candidate||!/^[a-f0-9-]{36}$/i.test(candidate.id)||!/^[a-f0-9]{64}$/.test(candidate.proof))return null;
    sessionStorage.setItem("onix_test_checkout",JSON.stringify(candidate));
-   if(fragment.has("p"))history.replaceState(null,"",location.pathname);
    return candidate;
  }catch{return null;}
 };
@@ -56,6 +56,7 @@ const download=async(v:Voucher)=>{
 export function OnixTestCheckout(){
  const [key,setKey]=useState(readKey);
  const attempt=useRef<Key|null>(null);
+ const checking=useRef(false);
  const [day,setDay]=useState("");
  const [stock,setStock]=useState<Day|null>(null);
  const [check,setCheck]=useState<Checkout|null>(null);
@@ -65,9 +66,11 @@ export function OnixTestCheckout(){
  const [method,setMethod]=useState("pix");
  const [adults,setAdults]=useState(1);
  const refresh=useCallback(async(force=false)=>{
-   if(!key)return;
+   if(!key||checking.current)return;
+   checking.current=true;
    try{setCheck((await call<{checkout:Checkout}>(force?"refresh":"status",key)).checkout);}
-   catch(e){setMessage(errText(e));}
+   catch(e){if(force)setMessage(errText(e));}
+   finally{checking.current=false;}
  },[key]);
  useEffect(()=>{
    if(!day||key)return;
@@ -82,6 +85,11 @@ export function OnixTestCheckout(){
    const timer=window.setInterval(()=>void refresh(false),5000);
    return ()=>clearInterval(timer);
  },[key,refresh]);
+ useEffect(()=>{
+   if(!key||check?.state!=="pending")return;
+   const timer=window.setInterval(()=>void refresh(true),30_000);
+   return ()=>clearInterval(timer);
+ },[key,check?.state,refresh]);
  async function submit(e:FormEvent<HTMLFormElement>){
    e.preventDefault();if(busy||!stock?.open)return;
    const input=new FormData(e.currentTarget);
@@ -101,6 +109,23 @@ export function OnixTestCheckout(){
  const tour=stock?.base!=null?stock.base*adults+kids.filter(x=>x>=6).length*Math.round(stock.base/2):null;
  const quote=Number.isInteger(adults)&&tour!==null?(method==="credit"?Math.round(tour*110/100):tour)+(stock?.central?500*(adults+kids.filter(x=>x>=5).length):0):null;
  const copy=async(value:string)=>{try{await navigator.clipboard.writeText(value);setMessage("Copiado.");}catch{setMessage("Não consegui copiar. Você ainda pode selecionar o texto.");}};
+ if(check?.state==="paid"&&check.voucher){
+   const voucher=check.voucher;
+   return <main className="mx-auto max-w-xl p-4 pb-24 space-y-4" aria-labelledby="onix-paid-heading">
+     <h1 id="onix-paid-heading" className={titleClass}>Reserva concluída</h1>
+     <p>Pagamento verificado no ambiente de teste. Este voucher não é válido para embarque.</p>
+     <section className={sectionClass} aria-label="Confirmação de pagamento">
+       <p>Escuna • {voucher.day} • {voucher.seats} passageiro(s)</p>
+       <p>Voucher {voucher.code} • {currency(voucher.amount)}</p>
+       <div className="flex flex-wrap items-center gap-3">
+         <Button type="button" onClick={()=>void download(voucher).catch(e=>setMessage(errText(e)))}>Baixar voucher PDF</Button>
+         <a href={wa(officeWhatsApp,voucher.message)} className="underline" target="_blank" rel="noopener noreferrer">Mandar reserva pelo WhatsApp</a>
+       </div>
+     </section>
+     <Button type="button" variant="outline" onClick={reset}>Nova pré-reserva de teste</Button>
+     {message&&<p role="status">{message}</p>}
+   </main>;
+ }
  return <main className="mx-auto max-w-xl p-4 pb-24 space-y-4">
    <Link to="/passeios/escuna" className="underline">Voltar à escuna</Link>
    <h1 className={titleClass}>Escuna • pagamento online de teste</h1>
@@ -129,14 +154,10 @@ export function OnixTestCheckout(){
     {check?.state==="pending"&&<div className="space-y-2">
       {check.payment?.pixImage&&<img alt="QR Pix de sandbox" width="180" height="180" src={"data:image/png;base64,"+check.payment.pixImage}/>}
       {check.payment?.pixCode&&<><Input readOnly aria-label="Pix copia e cola de teste" value={check.payment.pixCode}/><Button onClick={()=>void copy(check.payment!.pixCode!)}>Copiar Pix de teste</Button></>}
-      {check.payment?.cardUrl&&<a className="underline" href={check.payment.cardUrl} target="_blank" rel="noopener noreferrer">Abrir cartão no Mercado Pago de teste</a>}
+      {check.payment?.cardUrl&&<a className="underline" href={check.payment.cardUrl} referrerPolicy="no-referrer">Abrir cartão no Mercado Pago de teste</a>}
       {!check.payment?.pixCode&&!check.payment?.cardUrl&&<p>O ADM pode simular ou conferir a aprovação no ambiente de teste.</p>}
     </div>}
-    {check?.voucher&&<div className="space-y-2" aria-label="Confirmação de pagamento">
-      <p>Voucher de teste {check.voucher.code}</p>
-      <Button type="button" onClick={()=>void download(check.voucher!).catch(e=>setMessage(errText(e)))}>Baixar voucher PDF</Button>{" "}
-      <a href={wa(officeWhatsApp,check.voucher.message)} className="underline" target="_blank" rel="noopener noreferrer">Mandar reserva pelo WhatsApp</a>
-    </div>}
+
    </section>}
    {message&&<p role="status">{message}</p>}
  </main>;

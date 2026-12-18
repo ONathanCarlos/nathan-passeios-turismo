@@ -35,7 +35,11 @@ A tela de teste só existe no servidor Vite de desenvolvimento quando
    para este endpoint de teste. Não faça Pix em app bancário.
 6. Use o link privado para retomar em outro dispositivo; o token fica no
    fragmento, é retirado da URL ao carregar e só o hash é salvo no servidor.
-   O retorno do Mercado Pago não autoriza a página nem decide aprovação.
+   O cartão navega na mesma aba para preservar essa sessão no retorno. Os parâmetros
+   de retorno são descartados e não decidem aprovação. Após liberar, o navegador
+   consulta o status salvo a cada cinco segundos. Enquanto pendente, solicita uma
+   nova validação ao provedor a cada 30 s, limitada atomicamente pelo banco a
+   uma tentativa por reserva a cada 30 s. Webhooks assinados não usam esse limite.
 
 ## Portões deliberados
 

@@ -176,7 +176,13 @@ Deno.serve(async(req)=>{
     if(mode!=="mock"||r!.state!=="pending"||r!.gateway_order!=="MOCK-"+r!.id)fail("simulation_not_allowed");
     r=await persist(db,r!,r!.gateway_order!,"paid");
   } else if(action==="refresh"&&mode==="sandbox"&&r!.state==="pending"&&r!.gateway_order){
-    r=await reconcile(db,r!,r!.gateway_order!);
+    // Atomic per-order cooldown across tabs/device sessions; only the server calls MP.
+    const now=new Date();
+    const claim=await storage<{id:string}|null>(db.from("onix_test_checkouts")
+      .update({next_customer_reconcile_at:new Date(now.getTime()+30_000).toISOString()})
+      .eq("id",r!.id).eq("state","pending").lte("next_customer_reconcile_at",now.toISOString())
+      .select("id").maybeSingle());
+    if(claim) r=await reconcile(db,r!,r!.gateway_order!);
   } else if(!["request","status","refresh"].includes(action))fail("unknown_action",400);
   return json({ok:true,checkout:toCustomer(r!)});
  }catch(e){
