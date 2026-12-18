@@ -37,7 +37,7 @@ export type ModalCache = {
   ativo: boolean;
 };
 
-const tours: Partial<Record<TourKey, TourCache>> = {};
+const tours: Partial<Record<string, TourCache>> = Object.create(null);
 const config: Record<string, string> = {};
 const modais: Record<string, ModalCache> = {};
 let configReady = false;
@@ -53,7 +53,7 @@ export const subscribeCmsCache = (cb: () => void) => {
   return () => { listeners.delete(cb); };
 };
 
-export const getCachedTour = (key: TourKey): TourCache | undefined => tours[key];
+export const getCachedTour = (key: string): TourCache | undefined => tours[key];
 export const getCmsTourPriceStatus = (key: TourKey): CmsTourPriceStatus => {
   if (toursStatus !== "ready") return toursStatus;
   const price = tours[key]?.preco;

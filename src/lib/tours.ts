@@ -1,4 +1,5 @@
 import { Lang } from "./i18n";
+import { cmsTourPhotos } from "./tourMedia";
 import escunaImg from "@/assets/escuna.jpg";
 import arraialImg from "@/assets/arraial-do-cabo.jpg";
 import buggyImg from "@/assets/buggy.jpg";
@@ -7,15 +8,10 @@ import jardineiraImg from "@/assets/jardineira.jpg";
 import mergulhoImg from "@/assets/mergulho.jpg";
 import lanchaImg from "@/assets/lancha.jpg";
 
-export type TourKey =
-  | "escuna"
-  | "arraial"
-  | "buggy"
-  | "cabofrio"
-  | "jardineira"
-  | "catamara"
-  | "mergulho"
-  | "lancha";
+export const TOUR_KEYS = ["escuna", "arraial", "buggy", "cabofrio", "jardineira", "catamara", "mergulho", "lancha"] as const;
+export type TourKey = typeof TOUR_KEYS[number];
+export const isTourKey = (key: string | undefined): key is TourKey =>
+  !!key && (TOUR_KEYS as readonly string[]).includes(key);
 
 export type TourSection = {
   title: string;
@@ -326,10 +322,10 @@ export const getTour = (key: TourKey, lang: Lang): TourDetail => {
   const base = _getTour(key, lang);
   const db = getCachedTour(key);
   const videos = [db?.video_url, db?.video_2_url].filter((url): url is string => !!url);
-  const images = [db?.imagem_url, ...(db?.gallery_imagens || [])].filter((url): url is string => !!url);
+  const images = cmsTourPhotos(db?.imagem_url, db?.gallery_imagens, base.image);
   return {
     ...base,
-    images: images.length ? images : [base.image],
+    images,
     video: videos[0],
     videos: videos.length ? videos : undefined,
   };
