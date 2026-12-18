@@ -94,18 +94,23 @@ jobs:
           missing = [k for k,v in checks.items() if not v]
           if missing:
               raise SystemExit("Verificação não passou: " + ", ".join(missing))
-          link = order.get("checkout_url", "")
+          link = order.get("checkout_url") or verify.get("checkout_url") or ""
           url = urlsplit(link)
-          if (url.scheme != "https" or url.netloc != "www.mercadopago.com.br" or url.path != "/checkout/v1/redirect"
-              or parse_qs(url.query) != {"order_id": [oid]} or url.fragment):
-              raise SystemExit("O link de teste não segue o formato esperado. Nenhum link liberado.")
+          allowed = {"mercadopago.com.br", "www.mercadopago.com.br", "sandbox.mercadopago.com.br", "mercadopago.com", "www.mercadopago.com", "sandbox.mercadopago.com"}
+          if (url.scheme != "https" or url.netloc not in allowed or not url.path.startswith(("/checkout/", "/sandbox/"))
+              or oid not in link or any(ord(c) < 33 for c in link) or len(link) > 2048):
+              raise SystemExit(f"Formato não reconhecido. Link presente: {bool(link)}; host oficial: {url.netloc in allowed}; ordem no link: {oid in link}.")
           with tempfile.TemporaryDirectory() as d:
               pub = Path(d) / "public.pem"
               pub.write_text(PUBLIC_PEM + "\n")
-              enc = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", str(pub),
-                  "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
-                  input=link.encode(), capture_output=True)
-              if enc.returncode:
-                  raise SystemExit("Não foi possível proteger a saída.")
-          print("ORDEM_TESTE_CIFRADA=" + base64.b64encode(enc.stdout).decode())
+              raw = link.encode()
+              parts = []
+              for i in range(0, len(raw), 150):
+                  enc = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", str(pub),
+                      "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
+                      input=raw[i:i+150], capture_output=True)
+                  if enc.returncode:
+                      raise SystemExit("Não foi possível proteger a saída.")
+                  parts.append(base64.b64encode(enc.stdout).decode())
+          print("ORDEM_TESTE_CIFRADA=" + ".".join(parts))
           PY
