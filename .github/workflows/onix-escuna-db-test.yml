@@ -38,7 +38,7 @@ jobs:
           CREATE ROLE authenticated NOLOGIN;
           CREATE ROLE service_role NOLOGIN BYPASSRLS;
           SQL
-          "${Q[@]}" -f supabase/migrations/20261218153041_onix_test_escuna_checkout.sql
+          for migration in supabase/migrations/*onix_test*.sql; do "${Q[@]}" -f "$migration"; done
           "${Q[@]}" <<'SQL'
           SET ROLE service_role;
           SELECT public.onix_test_set_day(current_date+1,1,5000,false);
