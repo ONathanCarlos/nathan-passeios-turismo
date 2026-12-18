@@ -1,0 +1,18 @@
+name: Teste da pré-reserva no WhatsApp
+on:
+  push:
+    branches: [teste/pre-reserva-whatsapp]
+permissions:
+  contents: read
+jobs:
+  whatsapp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npx vitest run src/test/preReservationWhatsApp.test.tsx src/test/bookingDestination.test.tsx src/test/cmsLunchBooking.test.ts src/test/cmsLunchBookingForm.test.tsx
+      - run: npm run build
