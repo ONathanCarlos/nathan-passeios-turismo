@@ -31,10 +31,27 @@ it("ignora sucesso na URL, retorna no mesmo navegador e libera voucher só depoi
   const link=screen.getByRole("link",{name:/abrir cartão/i});
   expect(link).toHaveAttribute("href",gateway);
   expect(link).not.toHaveAttribute("target","_blank");
+  expect(link).toHaveAttribute("referrerpolicy","no-referrer");
+  expect(location.search).toBe("");
   invoke.mockResolvedValue({data:{ok:true,checkout:{...base,state:"paid",payment:null,voucher:{code:"TESTE-AC5B3B8A",name:"Pessoa Teste",day:date,seats:2,amount:7700,message:"Reserva de teste"} }},error:null});
   await act(async()=>{await vi.advanceTimersByTimeAsync(5500);});
   expect(screen.getByRole("heading",{name:/reserva concluída/i})).toBeVisible();
   expect(screen.getByRole("button",{name:/baixar voucher/i})).toBeVisible();
   expect(screen.getByRole("link",{name:/mandar reserva pelo whatsapp/i})).toBeVisible();
   expect(screen.queryByRole("link",{name:/abrir cartão/i})).toBeNull();
+});
+
+it("consulta novamente o provedor sem clique se o aviso de pagamento atrasar",async()=>{
+  vi.useFakeTimers();
+  sessionStorage.setItem("onix_test_checkout",JSON.stringify({id,proof}));
+  invoke.mockResolvedValue({data:{ok:true,checkout:{...base,state:"pending",payment:{cardUrl:gateway},voucher:null}},error:null});
+  render(<MemoryRouter><OnixTestCheckout/></MemoryRouter>);
+  await act(async()=>{});
+  const refreshes=()=>invoke.mock.calls.filter(([,arg])=>arg.body.action==="refresh").length;
+  expect(refreshes()).toBe(1);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(29_000);});
+  expect(refreshes()).toBe(1);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1_500);});
+  expect(refreshes()).toBe(2);
+  expect(screen.queryByRole("button",{name:/baixar voucher/i})).toBeNull();
 });
