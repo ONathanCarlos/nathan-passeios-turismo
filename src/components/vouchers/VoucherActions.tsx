@@ -25,21 +25,37 @@ export const VoucherActions = ({
     const element = elementRef.current;
     if (!element) throw new Error("voucher_not_ready");
     await document.fonts.ready;
-    await Promise.all(Array.from(element.querySelectorAll("img")).map(img => img.decode().catch(() => undefined)));
-    return await toPng(element, {
-      cacheBust: true,
-      width: 540,
-      height: 678,
-      pixelRatio: 2,
-      backgroundColor: "#061522",
-      style: { width: "540px", height: "678px", maxWidth: "none", maxHeight: "none", boxSizing: "border-box", margin: "0", transform: "none", overflow: "hidden" },
-      filter: node => !(node instanceof HTMLElement && node.classList.contains("no-print")),
+    // Measure the displayed layout after the current CMS cover has loaded.
+    // No fixed height: long translated labels and customer names must not clip.
+    const images = Array.from(element.querySelectorAll("img"));
+    try {
+      await Promise.all(images.map(img => img.decode()));
+    } catch {
+      // React may replace a failed image with its branded empty state.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    }
+    const bounds = element.getBoundingClientRect();
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    if (!width || !height) throw new Error("voucher_not_ready");
+    const links = Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]")).map(a => {
+      const r = a.getBoundingClientRect();
+      return { x: r.left - bounds.left, y: r.top - bounds.top, w: r.width, h: r.height, url: a.href };
     });
+    const dataUrl = await toPng(element, {
+      cacheBust: false,
+      width,
+      height,
+      pixelRatio: Math.min(3, 1080 / width),
+      backgroundColor: "#07121b",
+      style: { width: `${width}px`, height: `${height}px`, boxSizing: "border-box", margin: "0", transform: "none" },
+    });
+    return { dataUrl, width, height, links };
   };
 
   const downloadPng = async () => {
     try {
-      const dataUrl = await makePng();
+      const { dataUrl } = await makePng();
       const link = document.createElement("a");
       link.download = `${safeFilePart(filename)}.png`;
       link.href = dataUrl;
@@ -51,9 +67,13 @@ export const VoucherActions = ({
 
   const downloadPdf = async () => {
     try {
-      const dataUrl = await makePng();
-      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: [210, 263.67], compress: true });
-      pdf.addImage(dataUrl, "PNG", 0, 0, 210, 263.67, undefined, "FAST");
+      const { dataUrl, width, height, links } = await makePng();
+      const scale = Math.min(210 / width, 380 / height);
+      const pageWidth = width * scale;
+      const pageHeight = height * scale;
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: [pageWidth, pageHeight], compress: true });
+      pdf.addImage(dataUrl, "PNG", 0, 0, pageWidth, pageHeight, undefined, "FAST");
+      links.forEach(({ x, y, w, h, url }) => pdf.link(x * scale, y * scale, w * scale, h * scale, { url }));
       pdf.save(`${safeFilePart(filename)}.pdf`);
     } catch {
       toast.error(lang === "pt" ? "Não foi possível preparar o PDF. Tente novamente." : "Could not prepare the PDF. Please try again.");
@@ -62,7 +82,7 @@ export const VoucherActions = ({
 
   const share = async () => {
     try {
-      const dataUrl = await makePng();
+      const { dataUrl } = await makePng();
       const response = await fetch(dataUrl);
       const blob = await response.blob();
       const file = new File([blob], `${safeFilePart(filename)}.png`, { type: "image/png" });

@@ -9,7 +9,7 @@ import { StandardForm } from "@/components/StandardForm";
 import { TourDetails } from "@/components/TourDetails";
 import { PAYMENT_PRICE_LABELS } from "@/lib/paymentPricing";
 import { PaymentPriceDisplay } from "@/components/PaymentPriceDisplay";
-import { TourKey } from "@/lib/tours";
+import { type TourKey, isTourKey } from "@/lib/tours";
 import { ArrowRight, Sparkles, Tag } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { TourBadge, UrgencyTag } from "@/components/TourBadge";
@@ -119,9 +119,6 @@ const cleanTourDescription = (description: string) => description
   .trim();
 
 
-
-const isTourKey = (value: string | undefined): value is TourKey =>
-  !!value && ["escuna", "arraial", "buggy", "cabofrio", "jardineira", "catamara", "mergulho", "lancha"].includes(value);
 
 const Index = ({ bookingRoute = false }: { bookingRoute?: boolean }) => {
   const routeNavigate = useNavigate();

@@ -1,3 +1,4 @@
+import { cmsTourPhotos } from "@/lib/tourMedia";
 import { ArrowLeft, Clock, MapPin, Users } from "lucide-react";
 import type { CmsTour } from "@/lib/cms";
 import { pickLang } from "@/lib/cms";
@@ -39,7 +40,7 @@ export function CmsTourDetails({ tour, lang, onLangChange, onBack, bookingOpen, 
   const copy = COPY[lang];
   const title = pickLang(tour, "nome", lang) || tour.nome_pt;
   const desc = cleanDescription(pickLang(tour, "descricao", lang));
-  const images = [tour.imagem_url, ...tour.gallery_imagens].filter((url): url is string => !!url);
+  const images = cmsTourPhotos(tour.imagem_url, tour.gallery_imagens);
   const videos = [tour.video_url, tour.video_2_url].filter((url): url is string => !!url);
   const lunch = isLunchCmsTour(tour);
   const hasPrice = tour.preco > 0;

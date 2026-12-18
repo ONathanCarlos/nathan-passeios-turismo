@@ -1,3 +1,4 @@
+import { forceRefreshCms } from "@/lib/cmsCache";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
@@ -7,7 +8,7 @@ import { VoucherCard } from "@/components/vouchers/VoucherCard";
 import { VoucherActions } from "@/components/vouchers/VoucherActions";
 import { fetchPublicVoucher, type PublicVoucher, type IssuedVoucherItem } from "@/lib/db";
 import { loadLang, saveLang, type Lang } from "@/lib/i18n";
-import { VOUCHER_COPY, getVoucherTemplate, voucherTokenFromHash, voucherUrl } from "@/lib/vouchers";
+import { VOUCHER_COPY, voucherTokenFromHash, voucherUrl } from "@/lib/vouchers";
 
 const tokenFromFragment = (): string => {
   if (typeof window === "undefined") return "";
@@ -32,42 +33,11 @@ const PAGE_COPY: Record<Lang, { title: string; intro: string; general: string; i
 
 const VoucherPanel = ({ voucher, item, lang, shareUrl }: { voucher: PublicVoucher; item: IssuedVoucherItem; lang: Lang; shareUrl: string }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const hasTemplate = !!item.template_key && !!getVoucherTemplate(item.template_key);
-  const copy = VOUCHER_COPY[lang];
   const safeName = `${item.tour_key}-${item.code}`;
 
-  if (!hasTemplate) {
-    return (
-      <section className="voucher-print-card space-y-3">
-        <div ref={ref} className="overflow-hidden rounded-2xl border border-turquoise/35 bg-night/95 p-6 text-foreground" style={{ aspectRatio: "1080 / 1356", containerType: "inline-size", boxSizing: "border-box" }}>
-          <p style={{ color: "#73edf2", fontSize: "2.2cqw", fontWeight: 800, letterSpacing: ".12em" }}>{copy.reservationVoucher}</p>
-          <h3 style={{ marginTop: "2cqw", fontSize: "5cqw", lineHeight: 1.1, fontWeight: 900 }}>{item.name}</h3>
-          <div style={{ marginTop: "3cqw", height: "1px", background: "rgba(115,237,242,.35)" }} />
-          <dl style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2.6cqw", marginTop: "4cqw" }}>
-            {[
-              [copy.reservationCode, voucher.reservation_code],
-              [copy.itemCode, item.code],
-              [copy.passenger, voucher.passenger_name],
-              [copy.date, formattedDate(item.date, lang)],
-              [copy.time, item.schedule],
-              [copy.people, `${voucher.total_people} ${copy.peopleUnit}`],
-            ].map(([label, value]) => (
-              <div key={label} style={{ minWidth: 0, padding: "1.5cqw", border: "1px solid rgba(104,207,232,.3)", borderRadius: "1.4cqw", background: "rgba(255,255,255,.04)" }}>
-                <dt style={{ color: "#80ebf4", fontSize: "1.65cqw", fontWeight: 800, lineHeight: 1.2 }}>{label}</dt>
-                <dd style={{ marginTop: "1.4cqw", overflowWrap: "anywhere", color: "#f5fbff", fontSize: "2.25cqw", fontWeight: 700, lineHeight: 1.2 }}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p style={{ marginTop: "4cqw", color: "#b9cbd5", fontSize: "1.7cqw", lineHeight: 1.4 }}>{copy.noTemplate}</p>
-        </div>
-        <VoucherActions elementRef={ref} lang={lang} filename={`onix-${safeName}`} shareUrl={shareUrl} />
-      </section>
-    );
-  }
-
   return (
-    <section className="voucher-print-card space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-turquoise/20 shadow-[0_18px_60px_rgba(0,0,0,.35)]">
+    <section className="voucher-print-card mx-auto w-full max-w-xl space-y-3">
+      <div className="rounded-2xl shadow-[0_18px_60px_rgba(0,0,0,.35)]">
         <VoucherCard ref={ref} voucher={voucher} item={item} lang={lang} />
       </div>
       <VoucherActions elementRef={ref} lang={lang} filename={`onix-${safeName}`} shareUrl={shareUrl} />
@@ -129,6 +99,27 @@ const Vouchers = () => {
       }
     };
   }, [page.title]);
+
+  const hasVoucher = voucher !== null;
+  useEffect(() => {
+    if (!hasVoucher) return;
+    // Realtime updates the shared catalog; recheck on return and periodically
+    // while open in case a device missed an update while offline.
+    const refresh = () => {
+      if (document.visibilityState === "visible") void forceRefreshCms.tours();
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(interval);
+    };
+  }, [hasVoucher]);
 
   const returnToSite = () => navigate("/passeios");
 
