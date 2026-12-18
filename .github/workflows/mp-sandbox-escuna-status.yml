@@ -68,3 +68,4 @@ jobs:
               for payment in valid:
                   print("TENTATIVA_TESTE "+code(payment.get("status"))+" "+code(payment.get("status_detail")))
           PY
+# Nova consulta após segunda tentativa do titular.
