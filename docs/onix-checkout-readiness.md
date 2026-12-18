@@ -39,3 +39,12 @@ estoque diário anterior não substitui o estoque por horário e não deve ser
 somado a ele. Cobrança só com formato de preço verificado, inclusive para
 passeios que hoje só abrem WhatsApp. O recurso não autoriza cobrança nem o
 envio de e-mail por conta própria. Pagamentos indiretos e a Lancha não mudam.
+
+## Saldo único no rascunho
+
+A confirmação manual no ADM de teste exige escolher o horário. Checkout e
+confirmação manual debitam a mesma linha de saldo, em transações; uma mesma
+solicitação não é confirmada pelos dois caminhos. Os testes descartáveis
+cobrem manual primeiro, checkout primeiro, repetição e reversão. Ainda é
+necessário validar o encaixe com as rotinas legadas no ambiente integrado e
+conferir o saldo inicial com o parceiro. Produção permanece desligada.

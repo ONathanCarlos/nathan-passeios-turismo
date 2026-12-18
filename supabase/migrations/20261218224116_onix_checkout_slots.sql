@@ -36,6 +36,20 @@ create table public.onix_checkout_seat_holds (
 create index on public.onix_checkout_seat_holds(slot_id);
 create index on public.onix_checkout_orders(updated_at, id) where state = 'pending';
 
+-- A WhatsApp/ADM confirmation and a checkout draw from the same departure.
+create table public.onix_checkout_manual_seats (
+  reservation_id uuid not null references public.reservas(id) on delete restrict,
+  tour_key text not null,
+  travel_date date not null,
+  slot_id uuid not null references public.onix_checkout_slots(id) on delete restrict,
+  people integer not null check (people between 1 and 500),
+  stock_epoch bigint not null,
+  primary key(reservation_id,tour_key,travel_date)
+);
+alter table public.onix_checkout_manual_seats enable row level security;
+revoke all on public.onix_checkout_manual_seats from public,anon,authenticated;
+grant select,insert,delete on public.onix_checkout_manual_seats to service_role;
+
 create table public.onix_checkout_events (
   order_id uuid not null references public.onix_checkout_orders(id) on delete restrict,
   event text not null check (event in ('admin_paid','customer_paid','admin_payment_review')),
@@ -84,6 +98,13 @@ begin
   if p_slots is null or cardinality(p_slots) > 12 or
      (select count(distinct x) from unnest(p_slots) as x) <> cardinality(p_slots) then
     raise exception 'invalid_slots';
+  end if;
+  -- All assignment paths lock the reservation first, then departure(s).
+  perform 1 from public.reservas where id=p_reservation_id for update;
+  if not found then raise exception 'reservation_not_found'; end if;
+  if exists(select 1 from public.onix_checkout_manual_seats where reservation_id=p_reservation_id) or
+     exists(select 1 from public.reservation_seat_confirmations where reservation_id=p_reservation_id) then
+    raise exception 'reservation_already_confirmed_manually';
   end if;
   insert into public.onix_checkout_orders(id,reservation_id,proof_hash,total_cents,people,method,hold_until)
   values(p_id,p_reservation_id,p_proof_hash,p_total_cents,p_people,p_method,now()+interval '35 minutes')
@@ -157,3 +178,63 @@ revoke execute on function public.onix_checkout_set_slot(text,timestamptz,intege
 grant execute on function public.onix_checkout_set_slot(text,timestamptz,integer,bigint),
  public.onix_checkout_hold(uuid,uuid,text,integer,integer,text,uuid[]),
  public.onix_checkout_record_result(uuid,text,text) to service_role;
+
+
+-- Use this from the authenticated ADM instead of decrementing only the daily
+-- counter. Preserve the older accounting entry for the five counted tours.
+create function public.onix_checkout_manual_confirmation(p_reserva uuid, p_key text, p_date date, p_slot uuid,
+  p_adults integer, p_children integer, p_add boolean)
+returns void language plpgsql security invoker set search_path='' as $$
+declare
+  previous public.onix_checkout_manual_seats;
+  slot public.onix_checkout_slots;
+  party integer;
+  countable boolean := p_key in ('escuna','catamara','jardineira','arraial','cabofrio');
+begin
+  perform 1 from public.reservas where id=p_reserva for update;
+  if not found then raise exception 'reservation_not_found'; end if;
+  if exists(select 1 from public.onix_checkout_orders where reservation_id=p_reserva and state<>'closed') then
+    raise exception 'checkout_in_progress';
+  end if;
+  if p_add is null or p_key is null or p_date is null or p_key ~ '(^|[_-])lancha($|[_-])' or
+    not exists(select 1 from public.reserva_passeios item join public.reserva_voucher_emissoes issuance
+        on item.emissao_id=issuance.id where issuance.reserva_id=p_reserva and issuance.status='issued'
+        and item.tour_key=p_key and item.data_viagem=p_date) then
+    raise exception 'voucher_component_unverified';
+  end if;
+  select * into previous from public.onix_checkout_manual_seats
+  where reservation_id=p_reserva and tour_key=p_key and travel_date=p_date;
+
+  if p_add then
+    if p_adults is null or p_adults not between 0 and 500 or p_children is null or
+       p_children not between 0 and 500 then raise exception 'invalid_party'; end if;
+    party := p_adults + p_children;
+    if party not between 1 and 500 then raise exception 'invalid_party'; end if;
+    if previous.reservation_id is not null then
+      if previous.slot_id=p_slot and previous.people=party then return; end if;
+      raise exception 'manual_confirmation_exists';
+    end if;
+    select * into slot from public.onix_checkout_slots where id=p_slot for update;
+    if not found or slot.tour_key<>p_key or (slot.starts_at at time zone 'America/Sao_Paulo')::date<>p_date or
+       slot.starts_at<=now() then raise exception 'slot_unavailable'; end if;
+    if slot.remaining<party then raise exception 'insufficient_seats'; end if;
+    update public.onix_checkout_slots set remaining=remaining-party,revision=revision+1,updated_at=clock_timestamp() where id=slot.id;
+    insert into public.onix_checkout_manual_seats(reservation_id,tour_key,travel_date,slot_id,people,stock_epoch)
+    values(p_reserva,p_key,p_date,p_slot,party,slot.stock_epoch);
+    if countable then perform public.confirm_reservation_seats(p_reserva,p_key,p_date,p_adults,p_children,true); end if;
+  else
+    if previous.reservation_id is null then return; end if;
+    -- Do not undo another booking/schedule after a stale review, and only
+    -- restore seats to the same stock snapshot that supplied them.
+    if previous.slot_id is distinct from p_slot then raise exception 'slot_changed_refresh'; end if;
+    update public.onix_checkout_slots set remaining=remaining+previous.people,revision=revision+1,updated_at=clock_timestamp()
+    where id=previous.slot_id and stock_epoch=previous.stock_epoch;
+    delete from public.onix_checkout_manual_seats
+      where reservation_id=p_reserva and tour_key=p_key and travel_date=p_date;
+    if countable then perform public.confirm_reservation_seats(p_reserva,p_key,p_date,0,0,false); end if;
+  end if;
+end $$;
+revoke execute on function public.onix_checkout_manual_confirmation(uuid,text,date,uuid,integer,integer,boolean)
+from public,anon,authenticated;
+grant execute on function public.onix_checkout_manual_confirmation(uuid,text,date,uuid,integer,integer,boolean)
+to service_role;
