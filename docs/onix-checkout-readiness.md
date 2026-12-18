@@ -8,3 +8,34 @@ A página intermediária deve reutilizar a reserva já salva e seu voucher, sem 
 - **Reserva e voucher**: usar o mesmo código/link, mostrar status de pagamento apenas vindo do servidor. Após aprovado, preservar a foto principal do ADM e habilitar voucher para baixar e CTA de WhatsApp com confirmação. Arquivos já baixados não se atualizam.
 - **Avisos**: saída transacional e deduplicada para push do ADM e e-mail, com tentativas registradas; nenhuma entrega bloqueia o download. Ativar Resend só após remetente autorizado e teste privado.
 - **Portões de lançamento**: separar compras de teste e produção; validar assinatura/webhook, cobrança repetida/concomitante, aprovado/pendente/recusado/expirado/estornado, fechamento de aba, reinício e eventual inconsistência. Conferir Pix e crédito exclusivos e mobile/desktop, com cada passeio, pacote, calendário/cupom/taxa e voucher. Enquanto isso, não publicar nem criar cobrança real. Chaves apenas no cofre do servidor.
+
+## Evidências deste rascunho
+
+- Suite completa: 201 testes, 46 arquivos. Corrigidos os cenários de teste
+  desatualizados sobre a disponibilidade, taxas de Arraial e rótulo de WhatsApp.
+- Chromium fictício em 390 e 1280 px: Pix/cópia, cartão, retorno sem confiar
+  no parâmetro do navegador, voucher/WhatsApp após confirmação e vaga insuficiente.
+- PostgreSQL descartável: retenção atômica por pacote, excesso de passageiros,
+  reenvio, edição concorrente do saldo, cancelamento, revisão e permissões.
+- [Mercado Pago sandbox](https://github.com/ONathanCarlos/nathan-passeios-turismo/actions/runs/50404817804):
+  o adaptador deste rascunho recebeu QR e Pix copia e cola e verificou a aprovação
+  por consulta separada; gerou link do cartão e o manteve pendente. Nenhum cartão
+  ou dinheiro real utilizado neste teste do adaptador.
+
+## Ligação em ambiente separado
+
+Usar apenas dados fictícios e credenciais de teste. As flags do ADM
+`VITE_ONIX_CHECKOUT_STAGING=1` e `ONIX_CHECKOUT_SLOTS_ENABLE=1` ficam desligadas
+em produção. O servidor de testes exige `ONIX_CHECKOUT_ENABLE=sandbox-only`,
+origens exatas `ONIX_CHECKOUT_STAGING_ORIGIN` e `ONIX_CHECKOUT_STAGING_DB`, e bloqueia
+o domínio e banco públicos conhecidos. `ONIX_CHECKOUT_VOUCHER_STATUS=1`
+depende da migration aplicada no ambiente separado. Credenciais de sandbox e de
+webhook pertencem ao cofre do servidor, nunca ao navegador ou ao chat.
+
+Antes de liberar em produção ainda falta ligar e testar numa só execução:
+catálogo e agenda de horários, concorrência com reservas manuais, emissão de
+Pix/crédito, webhook e varredura de ordens, atualização do voucher e avisos. O
+estoque diário anterior não substitui o estoque por horário e não deve ser
+somado a ele. Cobrança só com formato de preço verificado, inclusive para
+passeios que hoje só abrem WhatsApp. O recurso não autoriza cobrança nem o
+envio de e-mail por conta própria. Pagamentos indiretos e a Lancha não mudam.
