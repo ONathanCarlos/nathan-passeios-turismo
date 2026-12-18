@@ -1,0 +1,23 @@
+name: ADM de teste da Escuna
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['pilot/escuna-adm/**','.github/workflows/mp-sandbox-escuna-adm.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: mp-sandbox
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Testar travas, valores e status
+        run: node --test pilot/escuna-adm/core.test.mjs
+      - name: Conferir no ADM as ordens de sandbox já existentes (somente GET)
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: node --test pilot/escuna-adm/sandbox.test.mjs

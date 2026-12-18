@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Escuna · ADM de teste | Ônix Turismo</title><link rel="stylesheet" href="/style.css"><script type="module" src="/client.js"></script></head>
+<body>
+<header><div class="wrap brand">Ônix Turismo Búzios <span>AMBIENTE DE TESTE</span></div></header>
+<main class="wrap">
+<p class="eyebrow">ESCUNA · PAGAMENTO INTEGRAL</p>
+<h1>Painel de reservas</h1>
+<p class="intro">Use apenas dados fictícios. Nada aqui reserva assentos reais ou movimenta dinheiro.</p>
+<form id="login" class="box">
+<label for="key">Chave local do ADM de teste</label><input id="key" type="password" autocomplete="off" required><button>Abrir painel</button>
+</form>
+<section id="desk" hidden>
+<p id="mode" class="intro"></p>
+<form id="create" class="box">
+<label for="method">Meio de pagamento</label><select id="method"><option value="pix">Pix · R$ 50,00 de teste</option><option value="credit">Cartão de crédito · R$ 77,00 de teste</option></select><button>Criar pré-reserva fictícia</button>
+</form>
+<div id="reservations"></div>
+</section>
+<p id="feedback" role="status" aria-live="polite"></p>
+</main>
+</body></html>

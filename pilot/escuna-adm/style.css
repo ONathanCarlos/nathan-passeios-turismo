@@ -1,0 +1,7 @@
+*{box-sizing:border-box} :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#080d13;color:#f4f7fb;--ink:#9eb3c6;--cyan:#50dfff;--border:#29445b}
+body{margin:0} header{border-bottom:1px solid var(--border);background:#0c1926}.wrap{width:min(920px,100%);margin:auto;padding:22px}.brand{display:flex;justify-content:space-between;gap:12px;font-weight:680}.brand span,.eyebrow{font-size:.75rem;letter-spacing:.12em;color:var(--cyan);font-weight:700}
+h1{margin:.1rem 0;font-size:clamp(1.9rem,6vw,3rem);line-height:1.15}.intro{color:var(--ink);margin:.7rem 0 1.25rem}.box,.reservation{padding:18px;border:1px solid var(--border);border-radius:16px;background:#101b27;margin:12px 0}.box{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.box label{align-self:center}
+button,input,select,textarea{font:inherit;min-height:42px;border:1px solid var(--border);border-radius:9px;padding:8px 12px;background:#0a1420;color:inherit}button,a.pay{background:var(--cyan);color:#081322;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{background:#1a2a3a;color:#a9baca;cursor:not-allowed}
+.reservation h2{font-size:1.15rem;margin:0 0 4px}.line{color:var(--ink);margin:5px 0}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}a.pay{display:inline-block;border-radius:9px;padding:9px 12px}textarea{width:100%;margin-top:6px;display:block}#feedback{color:#ffe0a0}:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:560px){.wrap{padding:16px}.box>*{width:100%}.actions>*{flex:1 1 auto}}
+[hidden]{display:none!important}
