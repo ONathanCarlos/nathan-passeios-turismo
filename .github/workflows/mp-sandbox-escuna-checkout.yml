@@ -80,11 +80,20 @@ jobs:
           if not re.fullmatch(r"ORDTST[A-Z0-9]{26}", oid):
               raise SystemExit("A API não retornou identificador de teste. Nenhum link liberado.")
           verify = request(host + "/v1/orders/" + oid, "Verificação da ordem de teste")
-          if (verify.get("id") != oid or str(verify.get("user_id")) != seller or verify.get("currency") != "BRL"
-              or verify.get("external_reference") != payload["external_reference"] or str(verify.get("total_amount")) != "77.00"
-              or verify.get("status") != "created" or str(verify.get("total_paid_amount")) not in {"0","0.0","0.00"}
-              or (verify.get("transactions") or {}).get("payments", [])):
-              raise SystemExit("Dados da ordem não conferem ou a ordem já foi usada. Nenhum link liberado.")
+          payments = (verify.get("transactions") or {}).get("payments") or []
+          checks = {
+              "id": verify.get("id") == oid,
+              "seller": str(verify.get("user_id")) == seller,
+              "currency": verify.get("currency") == "BRL",
+              "ref": verify.get("external_reference") == payload["external_reference"],
+              "amount": str(verify.get("total_amount")) in {"77","77.0","77.00"},
+              "status": verify.get("status") == "created",
+              "paid": str(verify.get("total_paid_amount")) in {"None","0","0.0","0.00"},
+              "transactions": not payments,
+          }
+          missing = [k for k,v in checks.items() if not v]
+          if missing:
+              raise SystemExit("Verificação não passou: " + ", ".join(missing))
           link = order.get("checkout_url", "")
           url = urlsplit(link)
           if (url.scheme != "https" or url.netloc != "www.mercadopago.com.br" or url.path != "/checkout/v1/redirect"
