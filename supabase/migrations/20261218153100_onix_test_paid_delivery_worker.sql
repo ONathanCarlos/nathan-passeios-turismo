@@ -1,9 +1,9 @@
 -- Staging only. New delivery leases extend the isolated test checkout outbox.
-do $ begin
+do $onix_worker$ begin
   if current_setting('app.settings.api_url',true) like '%tznharvftwgjpkqmxleb%' then
     raise exception 'staging paid worker cannot run on live Onix';
   end if;
-end $;
+end $onix_worker$;
 alter table public.onix_test_paid_delivery
   add column attempts integer not null default 0 check (attempts between 0 and 5),
   add column next_attempt_at timestamptz not null default now(),
