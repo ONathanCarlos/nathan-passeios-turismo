@@ -53,5 +53,6 @@ it("consulta novamente o provedor sem clique se o aviso de pagamento atrasar",as
   expect(refreshes()).toBe(1);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1_500);});
   expect(refreshes()).toBe(2);
+  expect(invoke.mock.calls.filter(([,arg])=>arg.body.action==="status")).toHaveLength(5);
   expect(screen.queryByRole("button",{name:/baixar voucher/i})).toBeNull();
 });
