@@ -1,0 +1,40 @@
+name: Mercado Pago - confirmar conta de teste
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-account-check.yml']
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mp-sandbox
+    steps:
+      - name: Identificar apenas se a conta e de teste (GET)
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from urllib.error import HTTPError, URLError
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          token = os.environ.get("MP_SANDBOX_ACCESS_TOKEN", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,400}", token):
+              raise SystemExit("Credencial ausente ou inesperada.")
+          request = Request("https://api.mercadolibre.com/users/me",
+                            headers={"Authorization": "Bearer " + token, "Accept": "application/json"})
+          try:
+              with build_opener(NoRedirect()).open(request, timeout=15) as response:
+                  data = json.loads(response.read(1_000_000))
+          except HTTPError as error:
+              raise SystemExit(f"Consulta de identificacao indisponivel (HTTP {error.code}).")
+          except (URLError, TimeoutError, ValueError):
+              raise SystemExit("Consulta de identificacao indisponivel.")
+          if "test_user" not in (data.get("tags") or []) or data.get("site_id") != "MLB":
+              raise SystemExit("Conta de teste brasileira nao comprovada. Nenhuma ordem criada.")
+          print("Conta de teste brasileira confirmada. Nenhuma ordem criada.")
+          PY
