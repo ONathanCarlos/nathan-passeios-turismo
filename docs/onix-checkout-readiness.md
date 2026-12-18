@@ -56,12 +56,15 @@ sobre PostgreSQL descartável com dados fictícios e serviços interceptados.
 Verifica emissão, notificação assinada, consulta independente, confirmação
 fora da aba do cliente, bloqueio de valor divergente, reenvio sem duplicar
 vagas/eventos e o mesmo voucher privado mudando de status. A fila de avisos
-tem reserva por trabalhador, retomada e uma chave estável por evento. A
-entrega foi simulada; nenhuma notificação chegou a aparelho real e nenhum
-e-mail ou WhatsApp foi enviado.
+tem reserva por trabalhador, retomada e uma chave estável por evento. O
+despachante Android de homologação, atrás do modo de teste e de um segredo
+apenas de servidor, e o service worker foram exercitados com um transporte
+FCM interceptado. Nenhuma notificação chegou a aparelho real e nenhum
+e-mail ou WhatsApp foi enviado. O despacho requer cadastro isolado de teste
+e `ONIX_CHECKOUT_STAGING_ANDROID=isolated-enrollment`; não lê dados do cliente.
 
 Para ativação ainda faltam o ambiente real, o adaptador produtivo protegido
-por chave de ativação, o agendador independente do navegador, o transporte
-Android ligado à fila com teste no aparelho e, se incluído no lançamento,
+por chave de ativação, o agendador independente do navegador, o teste real de recebimento no aparelho com o transporte
+Android ligado à fila e, se incluído no lançamento,
 o remetente Resend e seu teste privado. As credenciais devem permanecer no
 cofre do servidor, nunca no projeto frontend nem no chat.

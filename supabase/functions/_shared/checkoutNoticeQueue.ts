@@ -25,3 +25,11 @@ export async function drainCheckoutNotices(db: NoticeStore, send: NoticeTranspor
   const accepted = results.filter(r=>r.status==="fulfilled"&&r.value).length;
   return {claimed:batch.length,accepted,retry:batch.length-accepted};
 }
+
+
+export function checkoutAndroidNotice(n: CheckoutNotice) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(n.order_id)) return null;
+  if (n.event==="admin_paid") return {kind:"payment_paid",id:n.order_id} as const;
+  if (n.event==="admin_payment_review") return {kind:"payment_review",id:n.order_id} as const;
+  return null;
+}

@@ -9,6 +9,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 
 const deps = process.env.ONIX_E2E_DEPS;
 assert.ok(deps, "Set ONIX_E2E_DEPS to the isolated fixture dependencies");
@@ -18,11 +19,12 @@ const { PGlite } = await import(pathToFileURL(require.resolve("@electric-sql/pgl
 const db = new PGlite();
 const sha = s => createHash("sha256").update(s).digest("hex");
 const runtime = {
-  SUPABASE_URL: "https://local-postgrest.example.test", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service",
+  SUPABASE_URL: "https://local-postgrest.example.test", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service-012345678901234567890",
   ONIX_CHECKOUT_ENABLE:"sandbox-only", ONIX_CHECKOUT_STAGING_ORIGIN:"https://local-front.example.test",
   ONIX_CHECKOUT_STAGING_DB:"https://local-postgrest.example.test", ONIX_CHECKOUT_VOUCHER_STATUS:"1",
   MP_TEST_ACCESS_TOKEN:"fixture-only-gateway", MP_TEST_WEBHOOK_SECRET:"fixture-only-webhook",
-  ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"fixture-only-worker",
+  ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"fixture-only-worker-012345678901234567890",
+  ONIX_CHECKOUT_STAGING_ANDROID:"isolated-enrollment",
 };
 let edge;
 globalThis.Deno = {env:{ get:k=>runtime[k] },serve:f=>{edge=f;}};
@@ -30,7 +32,7 @@ const mk = n=>`32111111-1111-4111-8111-11111111${String(n).padStart(4,"0")}`;
 const date="2099-11-30", slotTime=date+"T17:00:00Z";
 const fixtures = [1,2,3].map(n=>({id:mk(n),req:mk(n+100),v:mk(n+200),proof:String(n).repeat(64),token:String(n+3).repeat(64),
   provider:"ORDTST"+String(n).repeat(26),providerState:"created"}));
-const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","tours","booking_terms_acceptances"]);
+const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","tours","booking_terms_acceptances","onix_android_booking_push"]);
 const ok = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const idFields=/^[a-z_]+$/;
 let getCount=0, postCount=0;
@@ -71,6 +73,10 @@ const fixtureFetch=async (resource,init={})=>{
       else if(endpoint==="rpc/onix_checkout_record_result") list=(await db.query(
         "select to_jsonb(r) data from public.onix_checkout_record_result($1,$2,$3) r",
         [x.p_id,x.p_provider_order,x.p_result])).rows;
+      else if(endpoint==="rpc/onix_checkout_claim_notices") return ok((await db.query(
+        "select * from public.onix_checkout_claim_notices($1,$2,$3)",[x.p_lease,x.p_limit,x.p_events])).rows);
+      else if(endpoint==="rpc/onix_checkout_finish_notice") return ok((await db.query(
+        "select public.onix_checkout_finish_notice($1,$2,$3,$4) result",[x.p_order,x.p_event,x.p_lease,x.p_delivered])).rows[0].result);
       else assert.fail("Unexpected RPC "+endpoint);
       return ok(list[0].data);
     } catch(e) { return ok({message:e.message},400); }
@@ -111,7 +117,11 @@ const fixtureFetch=async (resource,init={})=>{
 globalThis.fetch=(...args)=>fixtureFetch(...args).catch(err=>{console.error("Fixture transport rejected:",err.message);throw err;});
 async function load(source){
   const result=await build({entryPoints:[source],absWorkingDir:process.cwd(),bundle:true,write:false,format:"cjs",platform:"node",plugins:[{
-    name:"fixture-supabase-resolver",setup(b){b.onResolve({filter:/^npm:@supabase\/supabase-js/}, ({path:p})=>({path:require.resolve(p.endsWith("/cors")?"@supabase/supabase-js/cors":"@supabase/supabase-js"),external:true})); },
+    name:"fixture-supabase-resolver",setup(b){
+      b.onResolve({filter:/^npm:@supabase\/supabase-js/}, ({path:p})=>({path:require.resolve(p.endsWith("/cors")?"@supabase/supabase-js/cors":"@supabase/supabase-js"),external:true}));
+      b.onResolve({filter:/^npm:web-push@/},()=>({path:"fixture-web-push",namespace:"fixture"}));
+      b.onLoad({filter:/fixture-web-push/,namespace:"fixture"},()=>({contents:"export default {sendNotification:(...args)=>globalThis.onixFixturePush(...args)};"}));
+    },
   }]});
   const mod={exports:{}};
   new Function("require","module","exports",result.outputFiles[0].text)(require,mod,mod.exports);
@@ -139,6 +149,7 @@ try{
     create table public.reservation_seat_confirmations(reservation_id uuid);
     create table public.booking_terms_acceptances(reserva_id uuid,tour_keys jsonb,accepted_at timestamptz);
     create table public.tours(key text,ativo boolean,preco numeric);
+    create table public.onix_android_booking_push(slot int primary key,endpoint text,p256dh text,auth text);
     insert into public.tours values('escuna',true,70);
   `);
   const migrations="supabase/migrations";
@@ -215,6 +226,41 @@ try{
   assert.equal((await db.query("select count(*)::int n from public.onix_checkout_events where dispatched_at is not null")).rows[0].n,5);
   assert.equal((await drainCheckoutNotices(noticeStore,dryTransport)).claimed,0);
   console.log("PASS: the persisted notice queue claims each event once per lease; simulated temporary failure retries with the same id, without any real notifications.");
+  // Use actual worker and service worker; intercept only the external push transport.
+  const sent=[];
+  globalThis.onixFixturePush=async (subscription,body,settings)=>{
+    assert.equal(subscription.endpoint,"https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY");
+    const parsed=JSON.parse(body);
+    assert.deepEqual(Object.keys(parsed).sort(),["id","kind"]);
+    assert.equal(settings.urgency,"high");
+    sent.push(parsed);
+  };
+  await db.query("insert into public.onix_android_booking_push values(1,$1,$2,$3)",
+    ["https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY","B"+"a".repeat(86),"a".repeat(22)]);
+  await db.query("update public.onix_checkout_events set dispatched_at=null,next_attempt_at=now() where order_id in ($1,$2) and event<>'customer_paid'",[a.req,c.req]);
+  await load("supabase/functions/onix-checkout-android/index.ts");
+  const androidURL="https://local-postgrest.example.test/functions/v1/onix-checkout-android";
+  const notify=(yes)=>edge(new Request(androidURL,{method:"POST",headers:{authorization:"Bearer "+(yes?runtime.ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"wrong")}}));
+  assert.equal((await notify(false)).status,401);
+  assert.deepEqual(await (await notify(true)).json(),{ok:true,claimed:2,accepted:2,retry:0});
+  assert.deepEqual(await (await notify(true)).json(),{ok:true,claimed:0,accepted:0,retry:0});
+  assert.deepEqual(sent.map(p=>p.kind).sort(),["payment_paid","payment_review"]);
+  const listeners=new Map(),rendered=[];
+  const fakeSelf={addEventListener:(event,fn)=>listeners.set(event,fn),registration:{showNotification:(title,opts)=>{
+    rendered.push({title,body:opts.body,tag:opts.tag,renotify:opts.renotify});return Promise.resolve();
+  }}};
+  runInNewContext(await readFile("public/onix-android-booking-sw.js","utf8"),{self:fakeSelf});
+  for(const p of sent){
+    let job;
+    listeners.get("push")({data:{json:()=>({...p,clientFirstName:"Cliente fictícia"})},waitUntil:x=>{job=x;}});
+    await job;
+  }
+  assert.deepEqual(rendered.map(n=>n.title).sort(),["Pagamento aprovado","Pagamento em análise"]);
+  assert.ok(rendered.every(n=>n.tag.startsWith("onix-payment-")&&!n.renotify&&!/Cliente/.test(n.body)));
+  runtime.ONIX_CHECKOUT_STAGING_ANDROID="";
+  assert.equal((await notify(true)).status,404);
+  assert.equal(sent.length,2);
+  console.log("PASS: the sandbox worker delivers only a no-PII payment payload to a mock FCM transport; service worker renders both notices without an open tab.");
   console.log("PASS: start → signed webhook → provider GET → one database settlement → same voucher and one event per channel. Browser-return status ignored, bad signature blocked, sweep works without browser, wrong amount routed to review.");
 } finally{
   await db.close();

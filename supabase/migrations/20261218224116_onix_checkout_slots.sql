@@ -248,7 +248,7 @@ to service_role;
 create index on public.onix_checkout_events(next_attempt_at,created_at)
   where dispatched_at is null;
 
-create function public.onix_checkout_claim_notices(p_lease uuid,p_limit integer default 10)
+create function public.onix_checkout_claim_notices(p_lease uuid,p_limit integer default 10,p_events text[] default null)
 returns table(order_id uuid,event text,dispatch_attempts integer)
 language sql security invoker set search_path='' as $$
   with candidates as (
@@ -257,7 +257,7 @@ language sql security invoker set search_path='' as $$
     join public.onix_checkout_orders o on o.id=e.order_id
     where p_lease is not null and e.dispatched_at is null and e.dispatch_attempts<10
       and (e.lease_until is null or e.lease_until<=now())
-      and e.next_attempt_at<=now()
+      and e.next_attempt_at<=now() and (p_events is null or e.event=any(p_events))
       and case when e.event='admin_payment_review' then o.state='payment_review' else o.state='paid' end
     order by e.next_attempt_at,e.created_at,e.order_id,e.event
     limit greatest(0,least(coalesce(p_limit,0),25))
@@ -282,7 +282,7 @@ returns boolean language sql security invoker set search_path='' as $$
   )
   select exists(select 1 from touched);
 $$;
-revoke execute on function public.onix_checkout_claim_notices(uuid,integer),
+revoke execute on function public.onix_checkout_claim_notices(uuid,integer,text[]),
   public.onix_checkout_finish_notice(uuid,text,uuid,boolean) from public,anon,authenticated;
-grant execute on function public.onix_checkout_claim_notices(uuid,integer),
+grant execute on function public.onix_checkout_claim_notices(uuid,integer,text[]),
   public.onix_checkout_finish_notice(uuid,text,uuid,boolean) to service_role;
