@@ -42,11 +42,11 @@ jobs:
             console.log('OTHER_TYPES='+types.join(','));
             console.log('OTHER_IDS='+ids.join(','));
             const candidates=[
-              {not_allowed_types:types},
-              {not_allowed_ids:ids},
-              {not_allowed_types:['ticket'],not_allowed_ids:ids.filter(id=>!other.some(m=>m.id===id&&m.payment_type_id==='ticket'))},
+              {not_allowed_types:[...new Set([...types,'bank_transfer','wallet'])]},
+              {not_allowed_types:[...new Set([...types,'bank_transfer'])]},
+              {not_allowed_types:types,not_allowed_ids:['pix']},
             ];
-            const originKey='onix-card-filter-test-20261218-v1-';
+            const originKey='onix-card-filter-test-20261218-v2-';
             for(let i=0;i<candidates.length;i++){
               const filter=candidates[i];
               const key=createHash('sha256').update(originKey+i+JSON.stringify(filter)).digest('hex').slice(0,40);
