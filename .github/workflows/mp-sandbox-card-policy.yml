@@ -1,0 +1,76 @@
+name: Validar filtros de cartão da Escuna no sandbox
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-card-policy.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: mp-sandbox
+    steps:
+      - name: Verificar configuração sem cobrar
+        env:
+          MP_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          const token=process.env.MP_TOKEN;
+          async function call(origin,path,body,key){
+            const r=await fetch(origin+path,{redirect:'error',signal:AbortSignal.timeout(12000),
+              method:body?'POST':'GET',
+              headers:{Authorization:'Bearer '+token,Accept:'application/json',...(body?{'Content-Type':'application/json','X-Idempotency-Key':key}:{})},
+              body:body?JSON.stringify(body):undefined});
+            return {http:r.status,body:await r.json()};
+          }
+          async function verify(){
+            const profile=await call('https://api.mercadolibre.com','/users/me');
+            if(profile.http!==200 || profile.body.site_id!=='MLB' || !profile.body.tags?.includes('test_user')) throw new Error('not-sandbox');
+            const base='https://api.mercadopago.com';
+            const result=await call(base,'/v1/payment_methods');
+            if(result.http!==200 || !Array.isArray(result.body)) throw new Error('methods-unavailable');
+            const valid=s=>typeof s==='string' && /^[a-z0-9_]{1,48}$/.test(s);
+            const available=result.body.filter(m=>m?.status==='active' && valid(m.id) && valid(m.payment_type_id));
+            if(!available.some(m=>m.payment_type_id==='credit_card')) throw new Error('missing-credit');
+            const other=available.filter(m=>m.payment_type_id!=='credit_card');
+            const types=[...new Set(other.map(m=>m.payment_type_id==='digital_wallet'?'wallet':m.payment_type_id))].sort();
+            const ids=[...new Set(other.map(m=>m.id))].sort();
+            if(!types.length || !ids.length) throw new Error('no-comparable-methods');
+            console.log('OTHER_TYPES='+types.join(','));
+            console.log('OTHER_IDS='+ids.join(','));
+            const candidates=[
+              {not_allowed_types:types},
+              {not_allowed_ids:ids},
+              {not_allowed_types:['ticket'],not_allowed_ids:ids.filter(id=>!other.some(m=>m.id===id&&m.payment_type_id==='ticket'))},
+            ];
+            const originKey='onix-card-filter-test-20261218-v1-';
+            for(let i=0;i<candidates.length;i++){
+              const filter=candidates[i];
+              const key=createHash('sha256').update(originKey+i+JSON.stringify(filter)).digest('hex').slice(0,40);
+              const amount='77.00';
+              const result=await call(base,'/v1/orders',{
+                type:'online',processing_mode:'manual',expiration_time:'PT30M',total_amount:amount,
+                external_reference:originKey+i,payer:{email:'test_payer@example.com'},
+                items:[{title:'Escuna - ensaio sem cobrança',unit_price:amount,quantity:1}],
+                config:{payment_method:{max_installments:1,...filter}}
+              },key);
+              const reason=(Array.isArray(result.body.errors)?result.body.errors:[]).slice(0,8).map(e=>[e?.code,
+                ...(Array.isArray(e?.references)?e.references:[])].filter(x=>typeof x==='string'&&/^[a-z_.]{1,100}$/.test(x)).join(':')).join(',');
+              console.log('FILTER_'+i+'_HTTP='+result.http+(reason?' REASON='+reason:''));
+              if(result.http>=200&&result.http<300){
+                const o=result.body;
+                const link=new URL(o.checkout_url);
+                if(!/^ORDTST[A-Z0-9]{26}$/.test(o.id)||o.external_reference!==originKey+i||o.total_amount!==amount||
+                   link.origin!=='https://www.mercadopago.com.br'||link.pathname!=='/checkout/v1/redirect') throw new Error('unexpected-order');
+                console.log('ACCEPTED_FILTER='+i+' PENDING_ONLY=true');
+                return;
+              }
+              if(result.http!==400&&result.http!==422) throw new Error('unexpected-http');
+            }
+            console.log('NO_FULL_FILTER_ACCEPTED=true');
+          }
+          verify().catch(e=>{console.log('CHECK_BLOCKED='+(['not-sandbox','methods-unavailable','missing-credit','no-comparable-methods','unexpected-order','unexpected-http'].includes(e.message)?e.message:'connection'));process.exitCode=1});
+          NODE
