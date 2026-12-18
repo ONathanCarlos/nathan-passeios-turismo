@@ -683,7 +683,11 @@ export const StandardForm = ({
     // ===== Mensagem WhatsApp: estrutura e rótulos SEMPRE em português =====
     // Dados digitados pelo cliente permanecem exatamente como inseridos.
     const msgTitle = titlePt || (tourKey ? getTour(tourKey, "pt").title : title);
-    const lines = [`🚤 NOVA RESERVA — ${msgTitle}`];
+    const lines = [
+      `🚤 NOVA PRÉ-RESERVA — ${msgTitle}`,
+      "Status: aguardando pagamento e confirmação da Ônix. Nenhuma cobrança foi feita nesta etapa; a vaga ainda não está garantida.",
+      "",
+    ];
     if (isPackage && packageTourNames?.length) {
       lines.push(`Passeios incluídos: ${packageTourNames.join(" & ")}.`);
     }
@@ -732,7 +736,7 @@ export const StandardForm = ({
         if (item.kind === "total") lines.push(`💰 TOTAL A PAGAR: ${formatBRL(item.amount)}`);
       }
     }
-    lines.push(`💳 Forma de pagamento: ${PAYMENT_PT[payment as PaymentMethod]}`);
+    lines.push(`💳 Forma de pagamento: ${PAYMENT_PT[payment as PaymentMethod]} (preferência informada)`);
     if (cabinCheckIn) {
       lines.push(
         "",
@@ -740,6 +744,7 @@ export const StandardForm = ({
         `🕐 Horário do Check-in: até às ${CABIN_CHECK_IN_DEADLINE}. Falar com Nathan ou Mary.`,
       );
     }
+    lines.push("", "Podem confirmar a disponibilidade e me orientar sobre o pagamento, por favor?");
     const messageBase = lines.join("\n");
     const voucherTourKeys = packageTourKeys?.length ? packageTourKeys : tourKey ? [tourKey] : [];
     const totalPeople = Math.max(1, (parseInt(pax, 10) || 0) + (!adultsOnly && hasKids === "yes" ? kidsN : 0));
