@@ -2,7 +2,7 @@ name: Banco isolado do checkout Escuna
 on:
   push:
     branches: ['teste/checkout-integrado-escuna']
-    paths: ['supabase/migrations/*onix_test*','.github/workflows/onix-escuna-db-test.yml']
+    paths: ['supabase/migrations/*onix_test*','supabase/tests/onix_test_paid_delivery.sql','supabase/functions/_shared/onixTestPaidDelivery.*','.github/workflows/onix-escuna-db-test.yml']
 permissions:
   contents: read
 jobs:
@@ -87,3 +87,9 @@ jobs:
           test "$("${Q[@]}" -c "SET ROLE service_role; SELECT (public.onix_test_payment_result('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa','order-fake-a','pending')).state")" = paid
           test "$("${Q[@]}" -c 'SELECT public.onix_test_slots(current_date+1)')" = 0
           echo 'Pagamento repetido: uma confirmação, duas entregas previstas, nenhuma duplicada.'
+
+      - name: Testar fila, reenvio e transportes sem envio externo
+        shell: bash
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -Atq -f supabase/tests/onix_test_paid_delivery.sql
+          node --test supabase/functions/_shared/onixTestPaidDelivery.test.mjs
