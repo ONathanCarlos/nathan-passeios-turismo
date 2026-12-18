@@ -1,0 +1,101 @@
+name: Mercado Pago - checkout de teste da Escuna
+on:
+  push:
+    branches: ['teste/pagamento-integral-escuna']
+    paths: ['.github/workflows/mp-sandbox-escuna-checkout.yml']
+permissions: {}
+concurrency: mp-sandbox-escuna-primeira-ordem
+jobs:
+  checkout:
+    if: github.repository == 'ONathanCarlos/nathan-passeios-turismo' && github.ref == 'refs/heads/teste/pagamento-integral-escuna'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mp-sandbox
+    steps:
+      - name: Criar uma ordem fictícia só após verificar a conta
+        env:
+          MP_SANDBOX_ACCESS_TOKEN: ${{ secrets.MP_SANDBOX_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          PUBLIC_PEM = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6Tj0RgdggQZfWfw+nyWL\nD+5DkNpq829HN6vyzetUPRzAfRntQ8QQKMtFf76o8s9VhMndwaNCMv4wmv39iGFd\nCcmoaEsEAPVHAqExVeyfvv/covwGACz6mlc1b8oKvh6wXiMblUJSOXSjSRrQbQdL\nGSzBm6Yii8bpcHNqLYrIyoPFsaPrMpPQ5XWNgP1dLHmvGv63Jw9YTk7zNtC+fQ/R\nAZ1xYOtXOJhvOZtKDqA7E66uk4efyXZJMdAGrXUmr7Z6RgJzdKnhxcnxaQaKpKbx\nxO1E9uXbqEwcOQR2NG+qgYyHBccFOcrEfISKqR7QGQDhHhIm5k9BOMroH/O2e685\nqwIDAQAB\n-----END PUBLIC KEY-----"
+          import base64, json, os, re, subprocess, tempfile
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlsplit, parse_qs
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+          
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          
+          token = os.environ.get("MP_SANDBOX_ACCESS_TOKEN", "")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{24,400}", token):
+              raise SystemExit("Credencial ausente ou inesperada.")
+          
+          opener = build_opener(NoRedirect())
+          
+          def request(url, label, method="GET", payload=None, expected=(200,)):
+              headers = {"Authorization":"Bearer " + token, "Accept":"application/json"}
+              body = None
+              if method == "POST":
+                  headers["Content-Type"] = "application/json"
+                  headers["X-Idempotency-Key"] = "f9c511a8-c1ad-46b0-8826-9dee8f5d3c32"
+                  body = json.dumps(payload).encode()
+              try:
+                  with opener.open(Request(url, data=body, headers=headers, method=method), timeout=15) as res:
+                      if res.status not in expected:
+                          raise SystemExit(label + ": status HTTP inesperado.")
+                      return json.loads(res.read(1_000_000))
+              except HTTPError as err:
+                  known = ("invalid_email_for_sandbox","required_properties","property_value","property_type","unsupported_properties","invalid_profile_status","minimum_properties","invalid_properties")
+                  b = err.read(32000)
+                  codes = [c for c in known if c.encode() in b]
+                  raise SystemExit(f"{label}: HTTP {err.code}. Códigos reconhecidos: {', '.join(codes) or '-'}")
+              except (URLError, TimeoutError, ValueError):
+                  raise SystemExit(label + ": sem resposta verificável.")
+          
+          me = request("https://api.mercadolibre.com/users/me", "Identificação")
+          if "test_user" not in (me.get("tags") or []) or me.get("site_id") != "MLB":
+              raise SystemExit("Conta de teste brasileira não comprovada. Ordem bloqueada.")
+          seller = str(me.get("id", ""))
+          if not re.fullmatch(r"[0-9]+", seller):
+              raise SystemExit("Identificador da conta de teste indisponível. Ordem bloqueada.")
+          
+          host = "https://api.mercadopago.com"
+          methods = request(host + "/v1/payment_methods", "Meios de pagamento")
+          types = {m.get("payment_type_id") for m in methods if isinstance(m, dict) and isinstance(m.get("payment_type_id"), str) and re.fullmatch(r"[a-z_]{2,40}",m["payment_type_id"])}
+          if "credit_card" not in types:
+              raise SystemExit("Crédito não consta no ambiente. Ordem bloqueada.")
+          excluded = sorted((types - {"credit_card", "digital_wallet"}) | {"wallet", "account_money", "bank_transfer", "debit_card", "ticket"})
+          payload = {
+              "type": "online", "processing_mode": "manual", "total_amount": "77.00",
+              "external_reference": "onix-escuna-sandbox-20261218-01",
+              "payer": {"email": "test_payer@example.com"},
+              "items": [{"title": "Passeio de Escuna - TESTE (sem reserva)", "unit_price": "77.00", "quantity": 1}],
+              "config": {"payment_method": {"max_installments": 1, "not_allowed_types": excluded}}
+          }
+          order = request(host + "/v1/orders", "Criação da ordem de teste", "POST", payload, expected=(200,201))
+          oid = order.get("id", "")
+          if not re.fullmatch(r"ORDTST[A-Z0-9]{26}", oid):
+              raise SystemExit("A API não retornou identificador de teste. Nenhum link liberado.")
+          verify = request(host + "/v1/orders/" + oid, "Verificação da ordem de teste")
+          if (verify.get("id") != oid or str(verify.get("user_id")) != seller or verify.get("currency") != "BRL"
+              or verify.get("external_reference") != payload["external_reference"] or str(verify.get("total_amount")) != "77.00"
+              or verify.get("status") != "created" or str(verify.get("total_paid_amount")) not in {"0","0.0","0.00"}
+              or verify.get("transactions", {}).get("payments", [])):
+              raise SystemExit("Dados da ordem não conferem ou a ordem já foi usada. Nenhum link liberado.")
+          link = order.get("checkout_url", "")
+          url = urlsplit(link)
+          if (url.scheme != "https" or url.netloc != "www.mercadopago.com.br" or url.path != "/checkout/v1/redirect"
+              or parse_qs(url.query) != {"order_id": [oid]} or url.fragment):
+              raise SystemExit("O link de teste não segue o formato esperado. Nenhum link liberado.")
+          with tempfile.TemporaryDirectory() as d:
+              pub = Path(d) / "public.pem"
+              pub.write_text(PUBLIC_PEM + "\n")
+              enc = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", str(pub),
+                  "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"],
+                  input=link.encode(), capture_output=True)
+              if enc.returncode:
+                  raise SystemExit("Não foi possível proteger a saída.")
+          print("ORDEM_TESTE_CIFRADA=" + base64.b64encode(enc.stdout).decode())
+          PY
