@@ -6,7 +6,7 @@ import { OnixTestCheckout } from "@/pages/OnixTestCheckout";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 vi.mock("@/lib/adminAuth", () => ({ getAdminToken: () => null, useIsAdmin: () => false }));
-const date = "2030-01-03";
+const date = new Date(Date.now() + 172800000).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 const pix = "TESTE-PIX-SEM-VALOR";
 const body = (action: string) => invoke.mock.calls.filter(([, arg]) => arg.body.action === action);
 const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -24,7 +24,7 @@ it("bloqueia oito para três vagas, mas libera Pix direto quando as três cabem"
       return { data: { ok: true, open: true, available: 3, base: 7000, central: false, mode: "mock" }, error: null };
     }
     return { data: { ok: true, checkout: { id: input.id, day: date, seats: 3, method: "pix", state: "pending",
-      amount: 21000, expires: "2030-01-03T13:00:00.000Z", payment: { pixCode: pix }, voucher: null } }, error: null };
+      amount: 21000, expires: date + "T13:00:00.000Z", payment: { pixCode: pix }, voucher: null } }, error: null };
   });
   const { container } = render(<MemoryRouter><OnixTestCheckout /></MemoryRouter>);
   fill(/data do passeio/i, date);
