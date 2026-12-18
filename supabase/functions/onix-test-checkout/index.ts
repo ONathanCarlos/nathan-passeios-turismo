@@ -38,7 +38,7 @@ const readRow=async(db:Db,id:string):Promise<Row|null>=>{
  if(error) fail("storage_unavailable",503); return data as Row|null;
 };
 const toCustomer=(r:Row)=>({id:r.id, day:r.day, seats:r.seats, method:r.method, state:r.state, amount:r.amount_cents, expires:r.expires_at,
-  payment:r.state==="pending"?{pixCode:r.payment_ui?.pixCode,pixImage:r.payment_ui?.pixImage,cardUrl:r.payment_ui?.cardUrl}:null,
+  payment:r.state==="pending"&&!!r.expires_at&&Date.parse(r.expires_at)>Date.now()?{pixCode:r.payment_ui?.pixCode,pixImage:r.payment_ui?.pixImage,cardUrl:r.payment_ui?.cardUrl}:null,
   voucher:r.state==="paid"?{code:"TESTE-"+r.id.slice(0,8).toUpperCase(),name:r.customer_name,day:r.day,seats:r.seats,amount:r.amount_cents,message:paidMessage(r.id,r.day)}:null});
 const storage=async<T>(p:PromiseLike<{data:unknown;error:{message:string}|null}>):Promise<T>=>{
  const {data,error}=await p;
@@ -66,7 +66,11 @@ const reconcile=async(db:Db,r:Row,id:string,owner?:string)=>{
  let check;
  try { check=verifyOrder(o,{id:r.id,orderId:id,amount:r.amount_cents,method:r.method,seller:owner??await seller(),sandboxEvidence:r.payment_ui?.sandboxEvidence}); }
  catch(e){ if(e instanceof CheckoutError) throw e; fail("provider_order_unverified",409); }
- return persist(db,r,id,check!.result,check!.ui);
+ const next=check!.ui, prior=r.payment_ui;
+ return persist(db,r,id,check!.result,{
+   ...next,cardUrl:next.cardUrl??prior?.cardUrl??null,
+   pixCode:next.pixCode??prior?.pixCode??null,pixImage:next.pixImage??prior?.pixImage??null,
+ });
 };
 const release=async(db:Db,r:Row)=>{
  if(mode==="sandbox" && r.method==="credit" && get("ONIX_TEST_CREDIT_VERIFIED")!=="yes") fail("credit_sandbox_disabled");
