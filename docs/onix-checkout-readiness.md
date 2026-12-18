@@ -68,3 +68,14 @@ por chave de ativação, o agendador independente do navegador, o teste real de 
 Android ligado à fila e, se incluído no lançamento,
 o remetente Resend e seu teste privado. As credenciais devem permanecer no
 cofre do servidor, nunca no projeto frontend nem no chat.
+
+### Horários e check-in
+- O voucher privado e o WhatsApp pago usam a saída selecionada, em horário
+  de Búzios, vinculada à retenção da compra. A escolha não altera a imagem do
+  passeio, que continua vindo do catálogo.
+- Antes de liberar saídas reais, cadastrar e verificar separadamente a hora
+  de saída, o ponto de encontro e o prazo de check-in de cada operação. Não
+  assumir que 11h20 (Cabine 03) vale para todos os horários. O buffer de
+  35 minutos anterior à saída não substitui o prazo operacional: o checkout
+  também precisa validar esse prazo, quando mais cedo. Não publicar a partir
+  de horários de demonstração.

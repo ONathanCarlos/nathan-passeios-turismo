@@ -32,7 +32,7 @@ const mk = n=>`32111111-1111-4111-8111-11111111${String(n).padStart(4,"0")}`;
 const date="2099-11-30", slotTime=date+"T17:00:00Z";
 const fixtures = [1,2,3].map(n=>({id:mk(n),req:mk(n+100),v:mk(n+200),proof:String(n).repeat(64),token:String(n+3).repeat(64),
   provider:"ORDTST"+String(n).repeat(26),providerState:"created"}));
-const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","tours","booking_terms_acceptances","onix_android_booking_push"]);
+const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","onix_checkout_seat_holds","tours","booking_terms_acceptances","onix_android_booking_push"]);
 const ok = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const idFields=/^[a-z_]+$/;
 let getCount=0, postCount=0;
@@ -155,6 +155,7 @@ try{
   const migrations="supabase/migrations";
   const m=(await readdir(migrations)).find(x=>x.endsWith("_onix_checkout_slots.sql"));
   assert.ok(m);await db.exec(await readFile(path.join(migrations,m),"utf8"));
+  const {rows:[{id:earlierSlot}]}=await db.query("select id from public.onix_checkout_set_slot('escuna',$1,4,null)",[date+"T13:00:00Z"]);
   const {rows:[{id:slot}]}=await db.query("select id from public.onix_checkout_set_slot('escuna',$1,4,null)",[slotTime]);
   for(const f of fixtures){
     await db.query("insert into public.reservas values($1,'Cliente Exemplo',$2,1,null,77,'Escuna fictícia','pendente')",[f.id,date]);
@@ -171,7 +172,7 @@ try{
   const getVoucher=async token=>await (await handleVoucherAction("get_voucher",{access_token:token},voucherDb)).json();
   for (const f of fixtures){
     const opts=await (await browser(f,{action:"options"})).json();
-    assert.equal(opts.slots?.[0]?.id,slot,JSON.stringify(opts));
+    assert.deepEqual(opts.slots?.map(s=>s.id),[earlierSlot,slot],JSON.stringify(opts));
     const res=await browser(f,{action:"start",method:"credit",ages:[],expectedCents:7700,slotIds:[slot],email:"nobody@example.test"});
     const started=await res.json();assert.equal(res.status,200,JSON.stringify(started));
     assert.equal(started.checkout.state,"pending");
@@ -196,7 +197,15 @@ try{
   b.providerState="processed";
   c.providerState="processed";c.wrongAmount=true;
   assert.deepEqual(await (await sweep()).json(),{ok:true,reconciled:2,remaining:0});
-  assert.equal((await getVoucher(b.token)).voucher.payment_status,"paid");
+  const closedTabVoucher=(await getVoucher(b.token)).voucher;
+  assert.equal(closedTabVoucher.payment_status,"paid");
+  assert.equal(Date.parse(closedTabVoucher.items[0].departure_at),Date.parse(slotTime));
+  const {paidVoucherTourLine,voucherDepartureTime}=await load("src/lib/voucherDeparture.ts");
+  assert.equal(voucherDepartureTime(closedTabVoucher.items[0].departure_at),"14:00");
+  assert.equal(paidVoucherTourLine(closedTabVoucher.items[0]),"Escuna fictícia às 14:00");
+  assert.equal(paidVoucherTourLine({name:"Almoço sem horário"}),"Almoço sem horário");
+  console.log("PASS: second same-day departure survives closed-tab approval and matches the voucher and WhatsApp in Búzios time.");
+  assert.equal((await db.query("select remaining from public.onix_checkout_slots where id=$1",[earlierSlot])).rows[0].remaining,4);
   assert.equal((await getVoucher(c.token)).voucher.payment_status,"payment_review");
   const {rows}=await db.query("select event,count(*)::int n from public.onix_checkout_events group by event order by event");
   assert.deepEqual(rows,[{event:"admin_paid",n:2},{event:"admin_payment_review",n:1},{event:"customer_paid",n:2}]);

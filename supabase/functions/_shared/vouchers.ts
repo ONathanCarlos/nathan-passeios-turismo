@@ -322,11 +322,28 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
       // order reconciler can write this private state. The bearer token above
       // has already been checked; no provider ID or payer details are exposed.
       let paymentStatus: string | undefined;
+      const departures = new Map<string, string>();
       if (Deno.env.get("ONIX_CHECKOUT_VOUCHER_STATUS") === "1") {
         const { data: order, error: orderError } = await supabase.from("onix_checkout_orders")
-          .select("state").eq("reservation_id", issuance.reserva_id).maybeSingle();
+          .select("id,state").eq("reservation_id", issuance.reserva_id).maybeSingle();
         if (orderError) return json({ ok: false, error: "payment_status_unavailable" }, 503);
-        if (order && ["pending", "paid", "payment_review", "closed"].includes(order.state)) paymentStatus = order.state;
+        if (order && ["pending", "paid", "payment_review", "closed"].includes(order.state)) {
+          paymentStatus = order.state;
+          if (order.state !== "closed") {
+            const { data: holds, error: holdsError } = await supabase.from("onix_checkout_seat_holds")
+              .select("slot_id").eq("order_id", order.id);
+            if (holdsError) return json({ ok: false, error: "payment_status_unavailable" }, 503);
+            const slotIds = (holds || []).map((hold: { slot_id: string }) => hold.slot_id);
+            if (slotIds.length) {
+              const { data: slots, error: slotsError } = await supabase.from("onix_checkout_slots")
+                .select("tour_key,starts_at").in("id", slotIds);
+              if (slotsError || slots?.length !== slotIds.length) {
+                return json({ ok: false, error: "payment_status_unavailable" }, 503);
+              }
+              for (const slot of slots) departures.set(slot.tour_key, slot.starts_at);
+            }
+          }
+        }
       }
       return json({
         ok: true,
@@ -344,6 +361,7 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
             name: item.nome_snapshot,
             date: item.data_viagem,
             schedule: item.horario_snapshot,
+            ...(departures.has(item.tour_key) ? { departure_at: departures.get(item.tour_key) } : {}),
             template_key: item.template_key,
           })),
         },

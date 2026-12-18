@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { paidVoucherTourLine, voucherDepartureTime } from "@/lib/voucherDeparture";
 import { BOOKING_WHATSAPP } from "@/lib/brand";
 import { fetchPublicVoucher, type PublicVoucher } from "@/lib/db";
 import { loadLang, type Lang } from "@/lib/i18n";
@@ -78,10 +79,10 @@ function CheckoutResult({lang,session,initial}: {lang:Lang;session:Session;initi
     return ()=>{live=false;};
   },[paid,session.voucherPath]);
   const amount = order ? new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(order.totalCents/100) : "";
-  const shareMessage = voucher && paid ? [
+  const shareMessage = voucher?.payment_status === "paid" && paid ? [
     "TESTE Ônix · pagamento aprovado no ambiente de teste",
     `Código: ${voucher.reservation_code}`,
-    `Passeio(s): ${voucher.items.map(item=>item.name).join(" / ")}`,
+    `Passeio(s): ${voucher.items.map(paidVoucherTourLine).join(" / ")}`,
     `Data: ${voucher.travel_date?.split("-").reverse().join("/") ?? "a confirmar"}`,
     `Passageiros: ${voucher.total_people}`,
     `Forma de pagamento: ${order.method==="pix"?"Pix":"cartão de crédito"}`,
@@ -164,7 +165,7 @@ export function OnlineCheckout({review,lang,onStarted}: {review:CheckoutReview;l
             className="mt-1 min-h-11 w-full rounded-lg border border-turquoise/40 bg-night p-2">
             <option value="">{c[16]}</option>
             {slots.filter(s=>s.tour_key===key).map(s=><option value={s.id} key={s.id}>
-              {new Intl.DateTimeFormat("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}).format(new Date(s.starts_at))}
+              {voucherDepartureTime(s.starts_at)}
             </option>)}
           </select></label>)}
       </fieldset>}

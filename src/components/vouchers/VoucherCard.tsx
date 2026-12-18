@@ -8,6 +8,7 @@ import { CABIN_ADDRESS, CABIN_CHECK_IN_DEADLINE, CABIN_ROUTE_URL, hasCabinCheckI
 import { cmsTourPhotos } from "@/lib/tourMedia";
 import { getTour, isTourKey } from "@/lib/tours";
 import { VOUCHER_COPY } from "@/lib/vouchers";
+import { voucherDepartureTime } from "@/lib/voucherDeparture";
 import { voucherPaymentDisplay } from "@/lib/voucherPaymentDisplay";
 import "./voucher-card.css";
 
@@ -51,12 +52,15 @@ export const VoucherCard = forwardRef<HTMLDivElement, Props>(({ voucher, item, l
   const payment = voucherPaymentDisplay(voucher.payment_status, lang);
   const [cabin, until, departure, map, operator, contact] = LABELS[lang];
   const isEscuna = item.tour_key === "escuna";
-  const showCabin = hasCabinCheckIn(item.tour_key);
+  const departureTime = voucherDepartureTime(item.departure_at);
+  // A purchased departure does not inherit the legacy afternoon/morning
+  // meeting instructions. Show a cabin deadline only when its slot has one.
+  const showCabin = !departureTime && hasCabinCheckIn(item.tour_key);
   const fields = [
     ["date", copy.date, dateText(item.date || voucher.travel_date, lang)],
     ["people", copy.people, `${voucher.total_people} ${copy.peopleUnit}`],
     ["passenger", copy.passenger, voucher.passenger_name],
-    ["schedule", copy.time, isEscuna ? copy.toConfirm : item.schedule || copy.toConfirm],
+    ["schedule", copy.time, departureTime || (isEscuna ? copy.toConfirm : item.schedule || copy.toConfirm)],
   ];
 
   return (

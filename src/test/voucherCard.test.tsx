@@ -56,6 +56,19 @@ describe("shared dynamic voucher", () => {
     expect(screen.getByText("ONX-DEMO-001")).toBeInTheDocument();
   });
 
+  it("shows the booked local departure for each paid tour without applying a legacy cabin cutoff", () => {
+    const escuna = {...item("escuna"), departure_at: "2026-12-22T17:00:00Z"};
+    const catamara = {...item("catamara"), departure_at: "2026-12-22T20:30:00Z"};
+    const paid: PublicVoucher = {...voucher, payment_status: "paid", items: [escuna, catamara]};
+    const screen = render(<>
+      <VoucherCard voucher={paid} item={escuna} lang="pt" />
+      <VoucherCard voucher={paid} item={catamara} lang="pt" />
+    </>);
+    expect(screen.getByText("14:00")).toBeInTheDocument();
+    expect(screen.getByText("17:30")).toBeInTheDocument();
+    expect(screen.queryByText(/Cabine|11h20|A confirmar/)).not.toBeInTheDocument();
+  });
+
   it("uses the CMS display order and never requires a static art template", () => {
     cms.tours["quadriciclo-nas-dunas"] = { imagem_url: null, gallery_imagens: ["", "/custom-1.png", "/custom-2.png"] };
     const { container, queryByText } = render(<VoucherCard voucher={voucher} item={item("quadriciclo-nas-dunas", null)} lang="pt" />);

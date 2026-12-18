@@ -276,6 +276,7 @@ export interface IssuedVoucherItem {
   name: string;
   date: string;
   schedule: string;
+  departure_at?: string;
   template_key: string | null;
 }
 
