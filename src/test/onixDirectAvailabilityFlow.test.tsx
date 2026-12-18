@@ -37,6 +37,7 @@ it("bloqueia oito para três vagas, mas libera Pix direto quando as três cabem"
   fireEvent.click(screen.getByRole("checkbox"));
   fill(/adultos/i, "8");
   expect(submit).toBeDisabled();
+  expect(screen.getByText(/seu grupo tem 8 pessoas, mas só há 3 vagas/i)).toBeVisible();
   fireEvent.click(submit);
   expect(body("request")).toHaveLength(0);
   expect(screen.queryByDisplayValue(pix)).toBeNull();
@@ -47,5 +48,6 @@ it("bloqueia oito para três vagas, mas libera Pix direto quando as três cabem"
   expect(await screen.findByDisplayValue(pix)).toBeVisible();
   expect(body("request")).toHaveLength(1);
   expect(body("request")[0][1].body.adults).toBe(3);
+  expect(body("request")[0][1].body.expected).toBe(21000);
   expect(body("admin_release")).toHaveLength(0);
 });
