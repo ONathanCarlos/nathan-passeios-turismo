@@ -8,6 +8,7 @@ import { googleReviewWhatsApp } from "@/lib/onixGoogle";
 import { getFirstName } from "@/lib/firstName";
 import { toast } from "sonner";
 import { AdminPushPilot } from "@/components/admin/AdminPushPilot";
+import { PaymentConnectionCheck } from "@/components/admin/PaymentConnectionCheck";
 
 type StatusRow = "pendente" | "concluida";
 
@@ -58,6 +59,7 @@ export const ReservasSection = () => {
         </Button>
       </div>
       <AdminPushPilot />
+      <PaymentConnectionCheck />
       <DateOccupancyAdmin />
       <p className="text-xs text-muted-foreground">Status geral indica o atendimento: marcar Concluída sem confirmação estruturada não abate vagas. Use Confirmar vagas por componente e data.</p>
       <div className="glass-card overflow-x-auto rounded-xl p-2">
