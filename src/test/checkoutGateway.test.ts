@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
-import { sandboxGateway, officialCreditLink, checkoutInstructions } from "../../supabase/functions/_shared/checkoutGateway";
+import { productionReadGateway, sandboxGateway, officialCreditLink, checkoutInstructions } from "../../supabase/functions/_shared/checkoutGateway";
 
 const id = "91111111-1111-4111-8111-111111111111";
 const cardId = "ORDTST" + "1".repeat(26);
@@ -49,5 +49,37 @@ describe("isolated Mercado Pago SDK adapter",()=>{
     await expect(mp.read({gatewayId:cardId,externalReference:"onix-"+id,totalCents:7700,method:"credit"}))
       .resolves.toEqual({result:"paid",instructions:null});
     expect(transport.mock.calls[1][0]).toBe("https://api.mercadopago.com/v1/orders/"+cardId);
+  });
+});
+
+describe("production Mercado Pago read-only connection", () => {
+  beforeAll(() => vi.stubGlobal("AbortSignal", {timeout:()=>new AbortController().signal}));
+  afterAll(() => vi.unstubAllGlobals());
+  const productionOrder = "ORD" + "9".repeat(26);
+  const expected = {gatewayId:productionOrder,externalReference:"onix-"+id,totalCents:7700,method:"credit" as const};
+  const paid = {...cardOrder,id:productionOrder,live_mode:true,status:"processed",
+    transactions:{payments:[{status:"processed",status_detail:"accredited",amount:"77.00",payment_method:{type:"credit_card"}}]}};
+  it("never offers order creation and reads only an order from the expected seller", async ()=>{
+    const transport=vi.fn(async (url:string, init?:RequestInit) => {
+      expect(init?.method).toBe("GET");
+      expect(init?.body).toBeUndefined();
+      return url.endsWith("/users/me") ? fake({...seller,tags:["normal"]}) : fake(paid);
+    });
+    const mp=await productionReadGateway("APP_USR-fixture-only","123456",transport as typeof fetch);
+    expect(mp.sellerPinned).toBe(true);
+    expect(mp).not.toHaveProperty("start");
+    await expect(mp.read(expected)).resolves.toEqual({result:"paid"});
+    await expect(mp.read({...expected,gatewayId:cardId})).rejects.toThrow("production_order_verification_unavailable");
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+  it("rejects test and mismatched seller credentials and never reads an unpinned order",async()=>{
+    const transport=vi.fn(async()=>fake({...seller,tags:["normal"]}));
+    await expect(productionReadGateway("TEST-fixture","123456",transport)).rejects.toThrow();
+    expect(transport).not.toHaveBeenCalled();
+    await expect(productionReadGateway("APP_USR-fixture","999999",transport)).rejects.toThrow();
+    const unpinned=await productionReadGateway("APP_USR-fixture","",transport);
+    expect(unpinned.sellerPinned).toBe(false);
+    await expect(unpinned.read(expected)).rejects.toThrow();
+    expect(transport).toHaveBeenCalledTimes(2);
   });
 });

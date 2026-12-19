@@ -101,3 +101,33 @@ export async function sandboxGateway(accessToken: string, transport: typeof fetc
     },
   };
 }
+
+// The production connection can be verified independently of charging. This
+// adapter is intentionally GET-only: there is no method that creates an order.
+export async function productionReadGateway(accessToken: string, expectedSellerId: string, transport: typeof fetch = fetch) {
+  if (!accessToken || accessToken !== accessToken.trim() || accessToken.startsWith("TEST-")) {
+    throw new Error("production_token_missing_or_invalid");
+  }
+  const get = async <T>(url: string): Promise<T> => {
+    const res = await transport(url, { method: "GET", redirect: "error", signal: AbortSignal.timeout(12000),
+      headers: { Authorization: "Bearer " + accessToken, Accept: "application/json" } });
+    if (!res.ok) throw new Error("production_provider_unavailable");
+    return await res.json() as T;
+  };
+  const seller = await get<{ id?: string | number; tags?: string[]; site_id?: string }>("https://api.mercadolibre.com/users/me");
+  const sellerId = String(seller.id);
+  if (!Array.isArray(seller.tags) || seller.tags.includes("test_user") || seller.site_id !== "MLB" ||
+      !/^\d{1,24}$/.test(sellerId) || (expectedSellerId && expectedSellerId !== sellerId)) {
+    throw new Error("production_seller_not_verified");
+  }
+  return {
+    sellerPinned: expectedSellerId === sellerId,
+    async read(expected: Omit<ExpectedOrder, "mode" | "verifiedSellerId">) {
+      if (expectedSellerId !== sellerId || !/^ORD[A-Z0-9]{26}$/.test(expected.gatewayId)) {
+        throw new Error("production_order_verification_unavailable");
+      }
+      const order = await get<GatewayOrder>(API + "/" + expected.gatewayId);
+      return { result: evaluateProviderOrder(order, { ...expected, mode: "live", verifiedSellerId: sellerId }) };
+    },
+  };
+}

@@ -103,3 +103,20 @@ cofre do servidor, nunca no projeto frontend nem no chat.
   validada de conciliação por carimbo confiável e disponibilidade.
 - Confirmar saldo próprio da Ônix ou atualização confiável de vendas
   externas antes de cadastrar uma saída; capacidade da embarcação não é saldo.
+
+### Verificação privada da conta real, sem cobranças
+- O segredo de produção já cadastrado é `Pagamento_Mercado_Pago`. Não
+  substitui os segredos de homologação e nunca vai para GitHub, navegador
+  ou chat. A função aceita modo `production-verify` apenas no servidor
+  verificado da Ônix. Um ADM autenticado na origem oficial pode verificar
+  a conexão por consulta à conta; a resposta não traz a chave nem o ID.
+- `production-reconcile-only` também permite conciliar ordens já registradas,
+  com ID de vendedor da conta explicitamente confirmado em
+  `ONIX_CHECKOUT_PRODUCTION_SELLER_ID` (não confundir com Client ID), assinatura
+  de produção e segredo do reconciliador separados. Nenhum dos modos pode
+  iniciar Pix ou cartão. Não habilitar conciliação real sem validar agenda,
+  webhook, execução do job e entregas.
+- A criação produtiva de ordens é uma etapa separada. Este patch não conecta
+  o token ao site publicado ou verifica a conta real até que a função seja
+  implantada e o ADM execute a consulta privada. Não é instrução para apertar
+  Publicar, alterar o fluxo do WhatsApp ou fazer cobrança real.

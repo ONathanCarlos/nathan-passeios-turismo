@@ -1,13 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2.105.4";
 import { resolveCatalogPurchase, type CatalogPackage, type CatalogTour, type PromoRow } from "../_shared/checkoutCatalog.ts";
-import { sandboxGateway } from "../_shared/checkoutGateway.ts";
+import { validAdminToken } from "../_shared/adminPushAuth.ts";
+import { productionReadGateway, sandboxGateway } from "../_shared/checkoutGateway.ts";
 import { cents, validOrderWebhook } from "../_shared/checkoutOrder.ts";
 import { isExcludedCheckoutTour } from "../_shared/checkoutQuote.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const backend = env("SUPABASE_URL");
 const secret = env("SUPABASE_SERVICE_ROLE_KEY");
-const origin = env("ONIX_CHECKOUT_STAGING_ORIGIN");
+const liveOrigin = "https://onixturismobuzios.com.br";
+const liveBackends = new Set([
+  "https://c--1eaf1cd2-2ebb-4b13-9f25-b9fc97ce7071-prod.lovable.cloud",
+  "https://tznharvftwgjpkqmxleb.supabase.co",
+]);
+const mode = env("ONIX_CHECKOUT_ENABLE");
+const production = mode === "production-verify" || mode === "production-reconcile-only";
+const origin = production ? liveOrigin : env("ONIX_CHECKOUT_STAGING_ORIGIN");
 const authz = ["authorization","apikey","content-type","x-client-info"];
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store",
@@ -17,7 +25,8 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 function allowed() {
   try {
     const front = new URL(origin), db = new URL(backend);
-    return env("ONIX_CHECKOUT_ENABLE") === "sandbox-only" && !!secret &&
+    if (production) return !!secret && liveBackends.has(db.origin);
+    return mode === "sandbox-only" && !!secret && !liveBackends.has(db.origin) &&
       front.origin === origin && front.protocol === "https:" && db.origin === env("ONIX_CHECKOUT_STAGING_DB") &&
       !db.hostname.includes("tznharvftwgjpkqmxleb") &&
       !/(^|\.)(onixturismobuzios|nathanturismo)\.com\.br$/i.test(front.hostname);
@@ -60,6 +69,18 @@ Deno.serve(async req => {
   if (req.method === "OPTIONS" && browser) return response({});
   if (req.method !== "POST") return response({ ok:false },405);
   try {
+    const productionGateway = () => productionReadGateway(env("Pagamento_Mercado_Pago"), env("ONIX_CHECKOUT_PRODUCTION_SELLER_ID"));
+    if (production && browser) {
+      const raw = await req.text();
+      if (raw.length > 2500) reject("invalid_request",400);
+      const data = JSON.parse(raw);
+      if (!data || data.action !== "verify_connection" || !(await validAdminToken(data.token,secret))) reject("not_available",404);
+      const verified = await productionGateway();
+      return response({ok:true,connected:true,sellerPinned:verified.sellerPinned,chargingEnabled:false});
+    }
+    // In production only independently confirmed existing orders may be
+    // reconciled; checkout cannot create orders even if a browser calls it.
+    if (production && mode !== "production-reconcile-only") reject("not_available",404);
     const db = createClient(backend,secret,{auth:{persistSession:false,autoRefreshToken:false}});
     const gateway = () => sandboxGateway(env("MP_TEST_ACCESS_TOKEN"));
     const findOrder = (column: "id" | "gateway_order_id", value: string) =>
@@ -68,27 +89,27 @@ Deno.serve(async req => {
       read<OrderRow>(db.rpc("onix_checkout_record_result",{p_id:id,p_provider_order:providerId,p_result:state}));
     const refresh = async (row: OrderRow) => {
       if (!row.gateway_order_id) reject("waiting_for_order_attachment",503);
-      const result = await (await gateway()).read({gatewayId:row.gateway_order_id, externalReference:row.external_reference,
+      const result = await (await (production ? productionGateway() : gateway())).read({gatewayId:row.gateway_order_id, externalReference:row.external_reference,
         totalCents:row.total_cents, method:row.method});
       return record(row.id,row.gateway_order_id,result.result);
     };
     if (hook) {
-      const id = await validOrderWebhook(req, env("MP_TEST_WEBHOOK_SECRET"));
-      if (!id) reject("invalid_signature",401);
+      const id = await validOrderWebhook(req, env(production ? "ONIX_CHECKOUT_PRODUCTION_WEBHOOK_SECRET" : "MP_TEST_WEBHOOK_SECRET"));
+      if (!id || (production && !/^ORD[A-Z0-9]{26}$/.test(id))) reject("invalid_signature",401);
       const row = await findOrder("gateway_order_id",id);
       if (!row) reject("waiting_for_order_attachment",503);
       await refresh(row);
       return response({ok:true});
     }
     // Scheduler uses a verifier separate from shopper credentials.
-    const scheduler = env("ONIX_CHECKOUT_STAGING_SWEEP_SECRET");
+    const scheduler = env(production ? "ONIX_CHECKOUT_PRODUCTION_SWEEP_SECRET" : "ONIX_CHECKOUT_STAGING_SWEEP_SECRET");
     if (!browser && scheduler && req.headers.get("authorization") === "Bearer " + scheduler) {
       const jobs = await read<OrderRow[]>(db.rpc("onix_checkout_claim_sweep",{p_limit:10}));
       const runs = await Promise.allSettled(jobs.map(refresh));
       const ok = runs.filter(r=>r.status==="fulfilled").length;
       return response({ok:ok===runs.length,reconciled:ok,remaining:jobs.length-ok},ok===runs.length?200:503);
     }
-    if (!browser) reject("origin_blocked",403);
+    if (!browser || production) reject("origin_blocked",403);
     const raw = await req.text();
     if (raw.length>12_000) reject("invalid_checkout",400);
     let input: Obj;

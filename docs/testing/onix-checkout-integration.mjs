@@ -301,6 +301,40 @@ try{
   await db.query("update public.onix_checkout_orders set sweep_attempt_at=now()-interval '51 seconds' where id=$1",[firstBatch[0].id]);
   assert.deepEqual((await db.query("select id from public.onix_checkout_claim_sweep(10)")).rows,[firstBatch[0]]);
   console.log("PASS: private receipt address is bound to the order; overlapping job batches rotate stalled orders without starvation.");
+  // Exercise the real Edge entry point in production-verify mode, without
+  // network traffic or credentials; every unexpected fetch fails the test.
+  runtime.ONIX_CHECKOUT_ENABLE="production-verify";
+  runtime.SUPABASE_URL="https://c--1eaf1cd2-2ebb-4b13-9f25-b9fc97ce7071-prod.lovable.cloud";
+  runtime.Pagamento_Mercado_Pago="APP_USR-local-fixture-only";
+  runtime.ONIX_CHECKOUT_PRODUCTION_SELLER_ID="987654";
+  let liveGets=0;
+  globalThis.fetch=async (url, init)=>{
+    assert.equal(url,"https://api.mercadolibre.com/users/me");
+    assert.equal(init.method,"GET");
+    assert.equal(init.body,undefined);
+    assert.equal(new Headers(init.headers).get("authorization"),"Bearer "+runtime.Pagamento_Mercado_Pago);
+    liveGets++;
+    return ok({id:987654,site_id:"MLB",tags:["normal"]});
+  };
+  await load("supabase/functions/onix-checkout/index.ts");
+  const adminPayload=Buffer.from(JSON.stringify({exp:Date.now()+60_000})).toString("base64url");
+  const adminToken=adminPayload+"."+createHmac("sha256","admin-auth:"+runtime.SUPABASE_SERVICE_ROLE_KEY)
+    .update(adminPayload).digest("base64url");
+  const liveCall=(body,origin="https://onixturismobuzios.com.br")=>edge(new Request(checkoutURL,
+    {method:"POST",headers:{origin},body:JSON.stringify(body)}));
+  assert.equal((await liveCall({action:"verify_connection",token:"not-an-admin"})).status,404);
+  assert.equal((await liveCall({action:"start",token:adminToken})).status,404);
+  assert.equal((await liveCall({action:"verify_connection",token:adminToken},"https://elsewhere.example.test")).status,404);
+  assert.equal(liveGets,0);
+  assert.deepEqual(await (await liveCall({action:"verify_connection",token:adminToken})).json(),
+    {ok:true,connected:true,sellerPinned:true,chargingEnabled:false});
+  assert.equal(liveGets,1);
+  runtime.ONIX_CHECKOUT_ENABLE="sandbox-only";
+  runtime.ONIX_CHECKOUT_STAGING_DB=runtime.SUPABASE_URL;
+  await load("supabase/functions/onix-checkout/index.ts");
+  assert.equal((await browser(fixtures[0],{action:"options"})).status,404);
+  assert.equal(liveGets,1);
+  console.log("PASS: production verification uses only one pinned GET, rejects unauthenticated requests and keeps order creation disabled.");
   console.log("PASS: start → signed webhook → provider GET → one database settlement → same voucher and one event per channel. Browser-return status ignored, bad signature blocked, sweep works without browser, wrong amount routed to review.");
 } finally{
   await db.close();
