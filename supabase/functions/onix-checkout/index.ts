@@ -83,8 +83,7 @@ Deno.serve(async req => {
     // Scheduler uses a verifier separate from shopper credentials.
     const scheduler = env("ONIX_CHECKOUT_STAGING_SWEEP_SECRET");
     if (!browser && scheduler && req.headers.get("authorization") === "Bearer " + scheduler) {
-      const jobs = await read<OrderRow[]>(db.from("onix_checkout_orders").select("*")
-        .eq("state","pending").not("gateway_order_id","is",null).order("updated_at").limit(10));
+      const jobs = await read<OrderRow[]>(db.rpc("onix_checkout_claim_sweep",{p_limit:10}));
       const runs = await Promise.allSettled(jobs.map(refresh));
       const ok = runs.filter(r=>r.status==="fulfilled").length;
       return response({ok:ok===runs.length,reconciled:ok,remaining:jobs.length-ok},ok===runs.length?200:503);
@@ -155,7 +154,7 @@ Deno.serve(async req => {
     // Reject a live seller credential before holding inventory.
     const provider = await gateway();
     const row = await read<OrderRow>(db.rpc("onix_checkout_hold",{p_id:requestId,p_reservation_id:issued.reserva_id,
-      p_proof_hash:orderProof,p_total_cents:quote.totalCents,p_people:quote.people,p_method:input.method,p_slots:input.slotIds}));
+      p_proof_hash:orderProof,p_total_cents:quote.totalCents,p_people:quote.people,p_method:input.method,p_slots:input.slotIds,p_receipt_email:input.email}));
     if (row.gateway_order_id || row.state!=="pending") return response({ok:true,checkout:asCustomer(row)});
     if (Date.parse(row.hold_until)<Date.now()+30*60_000) reject("checkout_needs_review");
     const attempt = await provider.start({orderKey:row.id,lineTitle:reservation.destino,cents:row.total_cents,

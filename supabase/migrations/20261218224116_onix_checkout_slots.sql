@@ -23,9 +23,21 @@ create table public.onix_checkout_orders (
   method text not null check (method in ('pix','credit')),
   state text not null default 'pending' check (state in ('pending','paid','payment_review','closed')),
   hold_until timestamptz not null,
+  sweep_attempt_at timestamptz,
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
 );
+
+-- Keep the receipt address out of general order selects, vouchers and pushes.
+create table public.onix_checkout_receipt_recipients (
+  order_id uuid primary key references public.onix_checkout_orders(id) on delete cascade,
+  email text not null check (
+    length(email) between 3 and 200 and email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+  )
+);
+alter table public.onix_checkout_receipt_recipients enable row level security;
+revoke all on public.onix_checkout_receipt_recipients from public, anon, authenticated;
+grant select, insert on public.onix_checkout_receipt_recipients to service_role;
 
 create table public.onix_checkout_seat_holds (
   order_id uuid not null references public.onix_checkout_orders(id) on delete restrict,
@@ -34,7 +46,29 @@ create table public.onix_checkout_seat_holds (
   primary key(order_id, slot_id)
 );
 create index on public.onix_checkout_seat_holds(slot_id);
-create index on public.onix_checkout_orders(updated_at, id) where state = 'pending';
+create index on public.onix_checkout_orders((coalesce(sweep_attempt_at, created_at)), id)
+where state = 'pending' and gateway_order_id is not null;
+
+-- Mark attempts even if the provider is unavailable; slow orders must not
+-- crowd out the rest of the queue. The short lease also prevents overlapping
+-- job runs picking the same order. Final result recording remains idempotent.
+create function public.onix_checkout_claim_sweep(p_limit integer)
+returns setof public.onix_checkout_orders
+language sql set search_path = '' as $$
+  with candidates as (
+    select id from public.onix_checkout_orders
+    where state = 'pending' and gateway_order_id is not null
+      and (sweep_attempt_at is null or sweep_attempt_at < statement_timestamp() - interval '50 seconds')
+    order by coalesce(sweep_attempt_at, created_at), id
+    for update skip locked
+    limit least(20, greatest(1, coalesce(p_limit, 10)))
+  )
+  update public.onix_checkout_orders o set sweep_attempt_at = statement_timestamp()
+  from candidates c where c.id = o.id
+  returning o.*;
+$$;
+revoke execute on function public.onix_checkout_claim_sweep(integer) from public, anon, authenticated;
+grant execute on function public.onix_checkout_claim_sweep(integer) to service_role;
 
 -- A WhatsApp/ADM confirmation and a checkout draw from the same departure.
 create table public.onix_checkout_manual_seats (
@@ -94,7 +128,7 @@ end $$;
 -- by the calling Edge Function. The slot array must cover every capped component.
 -- An empty array is reserved for independently verified uncapped dining.
 create function public.onix_checkout_hold(p_id uuid, p_reservation_id uuid, p_proof_hash text,
-  p_total_cents integer, p_people integer, p_method text, p_slots uuid[])
+  p_total_cents integer, p_people integer, p_method text, p_slots uuid[], p_receipt_email text default null)
 returns public.onix_checkout_orders
 language plpgsql security invoker set search_path = '' as $$
 declare o public.onix_checkout_orders; slot public.onix_checkout_slots; n integer := 0;
@@ -117,11 +151,15 @@ begin
     select * into o from public.onix_checkout_orders where id = p_id;
     if o.proof_hash is distinct from p_proof_hash or o.reservation_id is distinct from p_reservation_id or
        o.total_cents is distinct from p_total_cents or o.people is distinct from p_people or o.method is distinct from p_method or
+       (select email from public.onix_checkout_receipt_recipients where order_id = p_id) is distinct from p_receipt_email or
        exists (select slot_id from public.onix_checkout_seat_holds where order_id = p_id except select unnest(p_slots)) or
        exists (select unnest(p_slots) except select slot_id from public.onix_checkout_seat_holds where order_id = p_id) then
       raise exception 'checkout_request_conflict';
     end if;
     return o;
+  end if;
+  if p_receipt_email is not null then
+    insert into public.onix_checkout_receipt_recipients(order_id,email) values(o.id,p_receipt_email);
   end if;
   for slot in select * from public.onix_checkout_slots where id = any(p_slots) order by id for update loop
     if slot.starts_at <= o.hold_until then raise exception 'departure_too_soon'; end if;
@@ -177,10 +215,10 @@ begin
 end $$;
 
 revoke execute on function public.onix_checkout_set_slot(text,timestamptz,integer,bigint),
- public.onix_checkout_hold(uuid,uuid,text,integer,integer,text,uuid[]),
+ public.onix_checkout_hold(uuid,uuid,text,integer,integer,text,uuid[],text),
  public.onix_checkout_record_result(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.onix_checkout_set_slot(text,timestamptz,integer,bigint),
- public.onix_checkout_hold(uuid,uuid,text,integer,integer,text,uuid[]),
+ public.onix_checkout_hold(uuid,uuid,text,integer,integer,text,uuid[],text),
  public.onix_checkout_record_result(uuid,text,text) to service_role;
 
 

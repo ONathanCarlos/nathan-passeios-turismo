@@ -68,8 +68,12 @@ const fixtureFetch=async (resource,init={})=>{
     try {
       let list;
       if(endpoint==="rpc/onix_checkout_hold") list=(await db.query(
-        "select to_jsonb(r) data from public.onix_checkout_hold($1,$2,$3,$4,$5,$6,$7::uuid[]) r",
-        [x.p_id,x.p_reservation_id,x.p_proof_hash,x.p_total_cents,x.p_people,x.p_method,x.p_slots])).rows;
+        "select to_jsonb(r) data from public.onix_checkout_hold($1,$2,$3,$4,$5,$6,$7::uuid[],$8) r",
+        [x.p_id,x.p_reservation_id,x.p_proof_hash,x.p_total_cents,x.p_people,x.p_method,x.p_slots,x.p_receipt_email])).rows;
+      else if(endpoint==="rpc/onix_checkout_claim_sweep") {
+        const claimed=await db.query("select to_jsonb(r) data from public.onix_checkout_claim_sweep($1) r",[x.p_limit]);
+        return ok(claimed.rows.map(r=>r.data));
+      }
       else if(endpoint==="rpc/onix_checkout_record_result") list=(await db.query(
         "select to_jsonb(r) data from public.onix_checkout_record_result($1,$2,$3) r",
         [x.p_id,x.p_provider_order,x.p_result])).rows;
@@ -177,9 +181,19 @@ try{
     const started=await res.json();assert.equal(res.status,200,JSON.stringify(started));
     assert.equal(started.checkout.state,"pending");
     assert.equal(started.checkout.instructions.creditUrl,"https://www.mercadopago.com.br/checkout/test-fake-only");
-    assert.equal((await getVoucher(f.token)).voucher.payment_status,"pending");
+    const pendingVoucher=(await getVoucher(f.token)).voucher;
+    assert.equal(pendingVoucher.payment_status,"pending");
+    assert.ok(!JSON.stringify(pendingVoucher).includes("nobody@example.test"));
+    assert.ok(!JSON.stringify(started).includes("nobody@example.test"));
+    assert.equal((await db.query("select email from public.onix_checkout_receipt_recipients where order_id=$1",[f.req])).rows[0].email,"nobody@example.test");
+    await assert.rejects(db.query("select public.onix_checkout_hold($1,$2,$3,7700,1,'credit',array[$4]::uuid[],$5)",
+      [f.req,f.id,sha("onix-checkout-proof-v1:"+f.proof),slot,"other@example.test"]),/checkout_request_conflict/);
   }
   assert.equal(postCount,3); // one order per reservation.
+  for (const role of ["anon","authenticated"]) {
+    assert.equal((await db.query("select has_table_privilege($1,'public.onix_checkout_receipt_recipients','SELECT') as allowed",[role])).rows[0].allowed,false);
+    assert.equal((await db.query("select has_function_privilege($1,'public.onix_checkout_claim_sweep(integer)','EXECUTE') as allowed",[role])).rows[0].allowed,false);
+  }
   const [a,b,c]=fixtures;
   assert.equal((await browser(a,{action:"status"},"?status=approved")).status,200);
   assert.equal((await getVoucher(a.token)).voucher.payment_status,"pending");
@@ -270,6 +284,23 @@ try{
   assert.equal((await notify(true)).status,404);
   assert.equal(sent.length,2);
   console.log("PASS: the sandbox worker delivers only a no-PII payment payload to a mock FCM transport; service worker renders both notices without an open tab.");
+  // All initial provider calls can fail without starving rows beyond the first
+  // ten: the job has already marked its attempt before making the network call.
+  for (let i=0;i<12;i++) {
+    const reservation=mk(500+i), req=mk(600+i);
+    await db.query("insert into public.reservas values($1,'Fila fictícia',$2,1,null,77,'Escuna fictícia','pendente')",[reservation,date]);
+    await db.query("select public.onix_checkout_hold($1,$2,$3,7700,1,'credit',array[]::uuid[],$4)",
+      [req,reservation,"e".repeat(64),"queue@example.test"]);
+    await db.query("update public.onix_checkout_orders set gateway_order_id=$2 where id=$1",[req,"ORDTST"+String(i).padStart(26,"0")]);
+  }
+  const firstBatch=(await db.query("select id from public.onix_checkout_claim_sweep(10)")).rows;
+  const secondBatch=(await db.query("select id from public.onix_checkout_claim_sweep(10)")).rows;
+  assert.equal(firstBatch.length,10);
+  assert.equal(secondBatch.length,2);
+  assert.equal(new Set(firstBatch.concat(secondBatch).map(r=>r.id)).size,12);
+  await db.query("update public.onix_checkout_orders set sweep_attempt_at=now()-interval '51 seconds' where id=$1",[firstBatch[0].id]);
+  assert.deepEqual((await db.query("select id from public.onix_checkout_claim_sweep(10)")).rows,[firstBatch[0]]);
+  console.log("PASS: private receipt address is bound to the order; overlapping job batches rotate stalled orders without starvation.");
   console.log("PASS: start → signed webhook → provider GET → one database settlement → same voucher and one event per channel. Browser-return status ignored, bad signature blocked, sweep works without browser, wrong amount routed to review.");
 } finally{
   await db.close();

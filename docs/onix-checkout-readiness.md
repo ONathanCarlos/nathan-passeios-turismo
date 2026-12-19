@@ -79,3 +79,27 @@ cofre do servidor, nunca no projeto frontend nem no chat.
   35 minutos anterior à saída não substitui o prazo operacional: o checkout
   também precisa validar esse prazo, quando mais cedo. Não publicar a partir
   de horários de demonstração.
+
+### Pré-requisitos do despacho em ambiente separado
+- O endereço informado no checkout é vinculado à ordem no mesmo commit
+  do bloqueio das vagas, em tabela restrita ao servidor. Não aparece no
+  voucher, no retorno do checkout ou no push. Não há envio pelo Resend.
+  Antes de habilitar o envio, definir a retenção dos endereços e usar apenas
+  um remetente verificado e teste privado com destinatário autorizado.
+- A emissão existente guarda apenas o hash do link privado do navegador.
+  O despachante de e-mail precisa emitir outro acesso revogável para a mesma
+  emissão, sem guardar/expor o token do navegador e sem trocar o código
+  da reserva. Não completar o evento de e-mail antes do aceite do provedor;
+  usar a mesma chave de idempotência nas tentativas e testar a entrega.
+- O job deve invocar o reconciliador autenticado fora do navegador, com
+  credencial própria guardada no cofre, inicialmente só em ambiente isolado.
+  Uma execução manual em teste integrado não comprova que há job hospedado.
+  Conferir logs e capacidade sob carga; testar com webhook retido, aba
+  fechada e alerta recebido em aparelho real antes de abrir cobranças.
+- A varredura prioriza a ordem menos recentemente tentada e impede que
+  chamadas simultâneas escolham a mesma ordem dentro da janela de 50 s.
+  Não recupera uma criação ainda sem ID do provedor. Uma aprovação
+  observada fora da retenção continua em revisão até haver política
+  validada de conciliação por carimbo confiável e disponibilidade.
+- Confirmar saldo próprio da Ônix ou atualização confiável de vendas
+  externas antes de cadastrar uma saída; capacidade da embarcação não é saldo.
