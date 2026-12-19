@@ -1,3 +1,4 @@
+import { brasiliaSlotInstant, eligibleSlotTour, isSlotTourKey, slotDayRange, slotLocalTime } from "../_shared/checkoutAdminSlots.ts";
 import { isTravelDate, isCountedTour } from "../_shared/tourAvailability.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -63,7 +64,7 @@ const verifyToken = async (token: string): Promise<boolean> => {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
     status,
   });
 
@@ -90,6 +91,48 @@ Deno.serve(async (req) => {
       return json({ ok: false, error: "unauthorized" }, 401);
     }
 
+    if (["checkout_slot_tours", "checkout_slots_for_day", "checkout_slot_save"].includes(action)) {
+      if (req.method !== "POST") return json({ ok: false, error: "invalid_method" }, 405);
+      if (Deno.env.get("ONIX_CHECKOUT_SLOTS_ENABLE") !== "1") {
+        return json({ ok: false, error: "checkout_slots_disabled" }, 404);
+      }
+
+      const activeTours = () => supabase.from("tours").select("key,nome_pt").eq("ativo", true);
+      if (action === "checkout_slot_tours") {
+        const { data, error } = await activeTours().order("nome_pt");
+        if (error) return json({ ok: false, error: "checkout_slot_list_failed" }, 503);
+        return json({ ok: true, tours: (data ?? []).filter(eligibleSlotTour) });
+      }
+      const range = slotDayRange(body.date);
+      if (!range || !isSlotTourKey(body.tour_key)) return json({ ok: false, error: "invalid_input" }, 400);
+      const { data: tour, error: tourError } = await activeTours().eq("key", body.tour_key).maybeSingle();
+      if (tourError) return json({ ok: false, error: "checkout_slot_list_failed" }, 503);
+      if (!tour || !eligibleSlotTour(tour)) return json({ ok: false, error: "tour_unavailable" }, 409);
+
+      if (action === "checkout_slots_for_day") {
+        const { data: slots, error } = await supabase.from("onix_checkout_slots")
+          .select("id,starts_at,remaining,revision")
+          .eq("tour_key", tour.key).gte("starts_at", range.from).lt("starts_at", range.until)
+          .order("starts_at");
+        if (error) return json({ ok: false, error: "checkout_slot_list_failed" }, 503);
+        return json({ ok: true, slots: (slots ?? []).map((slot) => ({ ...slot, time: slotLocalTime(slot.starts_at).time })) });
+      }
+
+      const startsAt = brasiliaSlotInstant(body.date, body.time);
+      const revision = body.expected_revision;
+      if (!startsAt || new Date(startsAt).getTime() <= Date.now() ||
+          !Number.isInteger(body.remaining) || body.remaining < 0 || body.remaining > 1000 ||
+          (revision !== null && (!Number.isSafeInteger(revision) || revision < 1))) {
+        return json({ ok: false, error: "invalid_input" }, 400);
+      }
+      const { error } = await supabase.rpc("onix_checkout_set_slot", {
+        p_tour_key: tour.key, p_starts_at: startsAt, p_remaining: body.remaining, p_expected_revision: revision,
+      });
+      if (error?.message === "slot_changed_refresh") return json({ ok: false, error: "slot_changed_refresh" }, 409);
+      if (error) return json({ ok: false, error: "checkout_slot_save_failed" }, 503);
+      return json({ ok: true });
+    }
+
     if (action === "availability_components") {
       if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) return json({ok:false,error:"invalid_input"},400);
       const {data: issues,error} = await supabase.from("reserva_voucher_emissoes").select("id").eq("reserva_id",body.id).eq("status","issued");
@@ -100,16 +143,30 @@ Deno.serve(async (req) => {
       if(itemError) return json({ok:false,error:"db_error"},500);
       const {data: confirmations,error: confirmationError}=await supabase.from("reservation_seat_confirmations").select("tour_key,travel_date,adults,children").eq("reservation_id",body.id);
       if(confirmationError) return json({ok:false,error:"db_error"},500);
+      if (Deno.env.get("ONIX_CHECKOUT_SLOTS_ENABLE") === "1") {
+        const {data: scheduled,error: scheduledError} = await supabase.from("onix_checkout_manual_seats")
+          .select("tour_key,travel_date,slot_id,people").eq("reservation_id",body.id);
+        if(scheduledError) return json({ok:false,error:"checkout_slot_list_failed"},503);
+        return json({ok:true,components:items,confirmations,scheduled});
+      }
       return json({ok:true,components:items,confirmations});
     }
     if(action === "review_day_occupancy" || action === "confirm_seats") {
-      if(!isCountedTour(body.tour_key) || !isTravelDate(body.date)) return json({ok:false,error:"invalid_input"},400);
+      const sharedStock = action === "confirm_seats" && Deno.env.get("ONIX_CHECKOUT_SLOTS_ENABLE") === "1";
+      if(!(sharedStock ? isSlotTourKey(body.tour_key) : isCountedTour(body.tour_key)) || !isTravelDate(body.date)) return json({ok:false,error:"invalid_input"},400);
       let result;
       if(action === "review_day_occupancy") {
         if(!Number.isInteger(body.seats)||body.seats<0||body.seats>500) return json({ok:false,error:"invalid_input"},400);
         result=await supabase.rpc("set_tour_day_occupancy",{p_key:body.tour_key,p_date:body.date,p_seats:body.seats});
       } else {
         if(typeof body.id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.id)||typeof body.confirm!=="boolean"||!Number.isInteger(body.adults)||!Number.isInteger(body.children)||body.adults<0||body.children<0||body.adults+body.children>500) return json({ok:false,error:"invalid_input"},400);
+        if(sharedStock) {
+          if(typeof body.slot_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.slot_id)) return json({ok:false,error:"departure_required"},409);
+          result=await supabase.rpc("onix_checkout_manual_confirmation",{p_reserva:body.id,p_key:body.tour_key,
+            p_date:body.date,p_slot:body.slot_id,p_adults:body.adults,p_children:body.children,p_add:body.confirm});
+          if(result.error) return json({ok:false,error:"confirmation_refused",detail:result.error.message},409);
+          return json({ok:true});
+        }
         result=await supabase.rpc("confirm_reservation_seats",{p_id:body.id,p_key:body.tour_key,p_date:body.date,p_adults:body.adults,p_children:body.children,p_confirm:body.confirm});
       }
       if(result.error) return json({ok:false,error:"confirmation_refused",detail:result.error.message},409);
