@@ -3,10 +3,10 @@ import { calculateBookingAmounts } from "@/lib/cruiseEmbarkation";
 import { calculateRegionalBookingFees } from "@/lib/regionalBookingFees";
 
 describe("taxas de embarque e jardineira para Arraial e Cabo Frio", () => {
-  it("cobra a taxa integral por passageiro, incluindo crianças com passeio grátis", () => {
+  it("cobra somente jardineira em Arraial e ambas em Cabo Frio, incluindo crianças", () => {
     expect(calculateRegionalBookingFees("arraial", 2, 2)).toEqual({
       passengerCount: 4,
-      embarkationFee: 60,
+      embarkationFee: 0,
       jardineiraFee: 40,
     });
     expect(calculateRegionalBookingFees("cabofrio", 1, 1)).toEqual({
@@ -30,7 +30,7 @@ describe("taxas de embarque e jardineira para Arraial e Cabo Frio", () => {
   });
 
   it("aplica o preço de cartão somente ao passeio, sem multiplicar as duas taxas fixas", () => {
-    const fees = calculateRegionalBookingFees("arraial", 2, 1);
+    const fees = calculateRegionalBookingFees("cabofrio", 2, 1);
     expect(calculateBookingAmounts(200, fees.embarkationFee + fees.jardineiraFee, true)).toEqual({
       subtotal: 275,
       fareForPayment: 220,

@@ -3,6 +3,20 @@ self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener("push", (event) => {
   let notification;
   try { notification = event.data?.json(); } catch { return; }
+  const payment = notification?.kind === "payment_paid" || notification?.kind === "payment_review";
+  if (payment) {
+    if (typeof notification.id !== "string" || !/^[0-9a-f-]{36}$/.test(notification.id)) return;
+    const paid = notification.kind === "payment_paid";
+    event.waitUntil(self.registration.showNotification(paid ? "Pagamento aprovado" : "Pagamento em análise", {
+      body: paid ? "Toque para conferir a reserva no ADM." : "Abra o ADM para conferir o pagamento.",
+      icon: "/onyx-favicon.png",
+      tag: "onix-payment-" + notification.id + "-" + (paid ? "paid" : "review"),
+      renotify: false,
+      silent: false,
+      vibrate: [200, 80, 180],
+    }));
+    return;
+  }
   const test = notification?.kind === "test";
   if (!test && (notification?.kind !== "booking" || typeof notification.id !== "string" ||
       !/^[0-9a-f-]{36}$/.test(notification.id))) return;

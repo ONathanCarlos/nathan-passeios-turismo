@@ -276,6 +276,7 @@ export interface IssuedVoucherItem {
   name: string;
   date: string;
   schedule: string;
+  departure_at?: string;
   template_key: string | null;
 }
 
@@ -334,7 +335,10 @@ export async function saveVoucherMessageInDb(input: {
   }
 }
 
+export type VoucherPaymentStatus = "pending" | "paid" | "payment_review" | "closed";
+
 export interface PublicVoucher {
+  payment_status?: VoucherPaymentStatus;
   reservation_code: string;
   language: Lang;
   passenger_name: string;

@@ -68,7 +68,9 @@ export interface LunchBookingMessageInput {
 
 export const buildLunchBookingMessage = (input: LunchBookingMessageInput): string => {
   const lines = [
-    `🍽️ NOVA RESERVA — ${input.tourTitle}`,
+    `🍽️ NOVA PRÉ-RESERVA — ${input.tourTitle}`,
+    "Status: aguardando pagamento e confirmação da Ônix. Nenhuma cobrança foi feita nesta etapa; a vaga ainda não está garantida.",
+    "",
     `👤 Responsável: ${input.responsibleName.trim()}`,
     `📞 Telefone: ${input.phone}`,
     `📅 Data: ${input.date}`,
@@ -85,7 +87,9 @@ export const buildLunchBookingMessage = (input: LunchBookingMessageInput): strin
   }
   lines.push(
     `💰 TOTAL A PAGAR: ${money(input.amounts.total)}`,
-    `💳 Forma de pagamento: ${input.paymentLabel}`,
+    `💳 Forma de pagamento: ${input.paymentLabel} (preferência informada)`,
+    "",
+    "Podem confirmar a disponibilidade e me orientar sobre o pagamento, por favor?",
   );
   return lines.join("\n");
 };

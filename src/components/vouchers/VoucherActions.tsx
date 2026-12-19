@@ -14,11 +14,13 @@ export const VoucherActions = ({
   lang,
   filename,
   shareUrl,
+  shareText,
 }: {
   elementRef: RefObject<HTMLDivElement>;
   lang: Lang;
   filename: string;
   shareUrl: string;
+  shareText?: string;
 }) => {
   const copy = VOUCHER_COPY[lang];
   const makePng = async () => {
@@ -87,7 +89,7 @@ export const VoucherActions = ({
       const blob = await response.blob();
       const file = new File([blob], `${safeFilePart(filename)}.png`, { type: "image/png" });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ title: copy.shareTitle, text: copy.bookingNotice, url: shareUrl, files: [file] });
+        await navigator.share({ title: copy.shareTitle, text: shareText ?? copy.bookingNotice, url: shareUrl, files: [file] });
         return;
       }
       if (navigator.clipboard?.writeText) {

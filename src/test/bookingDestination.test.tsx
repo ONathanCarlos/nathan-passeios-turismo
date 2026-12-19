@@ -14,7 +14,7 @@ describe("booking WhatsApp destination", () => {
       />,
     );
 
-    expect(screen.getByRole("link", { name: /confirmar e enviar para whatsapp/i }))
+    expect(screen.getByRole("link", { name: /enviar pré-reserva pelo whatsapp/i }))
       .toHaveAttribute("href", "https://wa.me/5522998216796?text=Reserva%20teste");
   });
 });

@@ -11,6 +11,7 @@ vi.mock("@/components/PromoBanner",()=>({PromoBanner:()=>null}));
 vi.mock("@/components/QrPromo",()=>({QrPromoBoot:()=>null}));
 vi.mock("@/components/PageShell",()=>({PageShell:({children}:{children:React.ReactNode})=><div>{children}</div>}));
 vi.mock("@/components/SummaryOutput",()=>({SummaryOutput:({text}:{text:string})=><div data-testid="summary">{text}</div>}));
+vi.mock("@/components/TourAvailability",()=>({TourAvailability:()=>null}));
 vi.mock("@/components/TourDatePicker",()=>({TourDatePicker:()=>null}));
 vi.mock("@/components/PhoneInput",()=>({PhoneInput:()=>null,fullPhone:(p:{ddi:string;number:string})=>`${p.ddi}${p.number}`}));
 
