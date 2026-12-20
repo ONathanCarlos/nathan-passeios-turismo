@@ -1,3 +1,4 @@
+import { CheckoutSlotsAdmin } from "../CheckoutSlotsAdmin";
 import { DateOccupancyAdmin } from "../DateOccupancyAdmin";
 import { useEffect, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -60,7 +61,10 @@ export const ReservasSection = () => {
       </div>
       <AdminPushPilot />
       <PaymentConnectionCheck />
-      <DateOccupancyAdmin />
+      <div className="flex flex-wrap gap-2">
+        <DateOccupancyAdmin />
+        <CheckoutSlotsAdmin />
+      </div>
       <p className="text-xs text-muted-foreground">Status geral indica o atendimento: marcar Concluída sem confirmação estruturada não abate vagas. Use Confirmar vagas por componente e data.</p>
       <div className="glass-card overflow-x-auto rounded-xl p-2">
         <Table>
