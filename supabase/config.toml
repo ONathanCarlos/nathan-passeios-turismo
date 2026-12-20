@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.onix-checkout-android]
 verify_jwt = false
+
+[functions.onix-payment-readiness]
+verify_jwt = false

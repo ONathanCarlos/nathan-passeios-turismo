@@ -7,7 +7,7 @@ import { brasiliaSlotInstant, eligibleSlotTour, slotDayRange, slotLocalTime } fr
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 vi.mock("@/components/admin/AdminPushPilot", () => ({ AdminPushPilot: () => null }));
-vi.mock("@/lib/adminAuth", () => ({ getAdminToken: () => "mock-admin-token" }));
+vi.mock("@/lib/adminAuth", () => ({ getAdminToken: () => "mock-admin-token", useIsAdmin: () => false }));
 vi.mock("@/lib/db", () => ({ fetchReservas: async () => [], updateReservaStatus: vi.fn() }));
 
 const slot = { id: "slot", starts_at: "2099-12-19T17:30:00.000Z", time: "14:30", remaining: 3, revision: 2 };

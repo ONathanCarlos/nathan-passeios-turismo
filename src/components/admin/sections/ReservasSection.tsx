@@ -9,6 +9,7 @@ import { googleReviewWhatsApp } from "@/lib/onixGoogle";
 import { getFirstName } from "@/lib/firstName";
 import { toast } from "sonner";
 import { AdminPushPilot } from "@/components/admin/AdminPushPilot";
+import { PaymentConnectionCheck } from "@/components/admin/PaymentConnectionCheck";
 
 type StatusRow = "pendente" | "concluida";
 
@@ -59,6 +60,7 @@ export const ReservasSection = () => {
         </Button>
       </div>
       <AdminPushPilot />
+      <PaymentConnectionCheck />
       <div className="flex flex-wrap gap-2">
         <DateOccupancyAdmin />
         {import.meta.env.VITE_ONIX_CHECKOUT_STAGING === "1" && <CheckoutSlotsAdmin />}
