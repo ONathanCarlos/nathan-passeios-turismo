@@ -13,7 +13,7 @@ import { SummaryOutput } from "@/components/SummaryOutput";
 import { PhoneInput, type PhoneValue, fullPhone } from "@/components/PhoneInput";
 import { TourDatePicker } from "@/components/TourDatePicker";
 import { toast } from "sonner";
-import { createReservaInDb, createReservaVoucherInDb, issueReservaVouchers, saveVoucherMessageInDb, syncLead } from "@/lib/db";
+import { createReservaInDb, createReservaVoucherInDb, issueReservaVouchers, saveVoucherMessageInDb, syncLead, type CheckoutSelection } from "@/lib/db";
 import { bookingDraftKey, BOOKING_DRAFT_TTL_MS, clearBookingDraft, dateFromLocalKey, readBookingDraft, saveBookingDraft } from "@/lib/bookingDraft";
 import { localDateKey } from "@/lib/cruiseEmbarkation";
 import { calculateLunchBookingAmounts, buildLunchBookingMessage, type LunchGuest } from "@/lib/cmsLunchBooking";
@@ -80,6 +80,7 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
   const [saving, setSaving] = useState(false);
   const [retryingVoucher, setRetryingVoucher] = useState(false);
   const [pendingVoucher, setPendingVoucher] = useState<PendingLunchVoucher | null>(null);
+  const pendingSelectionFingerprint = useRef<string | null>(null);
   const voucherCredentials = useRef<{ requestId: string; requestProof: string; fingerprint: string } | null>(null);
   const [output, setOutput] = useState<{ text: string; rows: { label: string; value: string }[]; voucherWarning?: boolean; checkout?: CheckoutReview } | null>(null);
 
@@ -209,7 +210,16 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     };
     const totalPeople = guests.length;
     const tourKeys = [tour.key];
-    const fingerprint = JSON.stringify({ reservationData, totalPeople, idioma: lang, tourKeys });
+    const checkoutSelection: CheckoutSelection | undefined = checkoutStaging && tour.key === "almoco" &&
+      (payment === "pix" || payment === "credit") ? {
+        version: 1, date: reservationData.data_viagem, tourKeys, adults: parsedCount, childAges: [],
+        packageKey: null, qrKey: null, method: payment,
+      } : undefined; // Every lunch guest uses the same fare, irrespective of age.
+    const fingerprint = JSON.stringify({ reservationData, totalPeople, idioma: lang, tourKeys, checkoutSelection });
+    if (pendingSelectionFingerprint.current && pendingSelectionFingerprint.current !== fingerprint) {
+      toast.error(lang === "pt" ? "Ainda não confirmamos o salvamento anterior. Tente novamente com os mesmos dados." : "We have not confirmed the previous save. Retry with the same details.");
+      return;
+    }
     if (voucherCredentials.current?.fingerprint !== fingerprint) {
       voucherCredentials.current = { requestId: crypto.randomUUID(), requestProof: randomVoucherSecret(), fingerprint };
     }
@@ -217,6 +227,8 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     setSaving(true);
     let savedId: string | null = null;
     let voucherUnavailable = false;
+    let checkoutReview = false;
+    if (checkoutSelection) pendingSelectionFingerprint.current = fingerprint;
     for (let attempt = 0; attempt < 3 && !savedId; attempt += 1) {
       try {
         savedId = await createReservaVoucherInDb(reservationData, {
@@ -224,13 +236,15 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
           requestProof: credentials.requestProof,
           idioma: lang,
           totalPessoas: totalPeople,
+          ...(checkoutSelection ? { checkoutSelection, onCheckoutReview: (eligible: boolean) => { checkoutReview = eligible; } } : {}),
         });
       } catch {
         savedId = null;
       }
       if (!savedId && attempt < 2) await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
     }
-    if (!savedId) {
+    if (savedId && checkoutSelection) pendingSelectionFingerprint.current = null;
+    if (!savedId && !checkoutSelection) {
       // Mantém o fluxo comercial legado se a migration/ação de voucher não estiver implantada.
       voucherUnavailable = true;
       for (let attempt = 0; attempt < 3 && !savedId; attempt += 1) {
@@ -281,8 +295,8 @@ export const CmsLunchBookingForm = ({ tour, lang, onLangChange, onBack }: Props)
     setSaving(false);
     if (issuedMessage) {
       setPendingVoucher(null);
-      const checkout: CheckoutReview | undefined = checkoutStaging && tour.key === "almoco" && (payment === "pix" || payment === "credit")
-        ? { requestId: pending.requestId, proof: pending.requestProof, method:payment, ages:[],
+      const checkout: CheckoutReview | undefined = checkoutReview && checkoutSelection
+        ? { requestId: pending.requestId, proof: pending.requestProof, method:checkoutSelection.method, ages:checkoutSelection.childAges,
             expectedCents:Math.round(finalAmounts.total*100), voucherPath:safeCheckoutVoucherPath(voucherLink) }
         : undefined;
       setOutput({ text: issuedMessage, rows, checkout });
