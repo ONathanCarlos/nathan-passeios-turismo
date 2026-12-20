@@ -27,7 +27,8 @@ function allowed() {
     const front = new URL(origin), db = new URL(backend);
     if (production) return !!secret && liveBackends.has(db.origin);
     return mode === "sandbox-only" && !!secret && !liveBackends.has(db.origin) &&
-      front.origin === origin && front.protocol === "https:" && db.origin === env("ONIX_CHECKOUT_STAGING_DB") &&
+      front.origin === origin && front.protocol === "https:" && db.protocol === "https:" &&
+      db.origin === env("ONIX_CHECKOUT_STAGING_DB") &&
       !db.hostname.includes("tznharvftwgjpkqmxleb") &&
       !/(^|\.)(onixturismobuzios|nathanturismo)\.com\.br$/i.test(front.hostname);
   } catch { return false; }
@@ -82,7 +83,9 @@ Deno.serve(async req => {
     // reconciled; checkout cannot create orders even if a browser calls it.
     if (production && mode !== "production-reconcile-only") reject("not_available",404);
     const db = createClient(backend,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-    const gateway = () => sandboxGateway(env("MP_TEST_ACCESS_TOKEN"));
+    const gateway = () => sandboxGateway(env("MP_TEST_ACCESS_TOKEN"), fetch, {
+      create: env("ONIX_CHECKOUT_STAGING_CREATE"), sellerId: env("ONIX_CHECKOUT_STAGING_SELLER_ID"), returnOrigin: origin,
+    });
     const findOrder = (column: "id" | "gateway_order_id", value: string) =>
       read<OrderRow | null>(db.from("onix_checkout_orders").select("*").eq(column,value).maybeSingle());
     const record = (id: string, providerId: string, state: string) =>
@@ -173,7 +176,9 @@ Deno.serve(async req => {
         ages:input.ages,method:input.method,shownCents:expected});
     } catch { return response({ok:false,error:"price_changed_review"},409); }
     // Reject a live seller credential before holding inventory.
+    if (env("ONIX_CHECKOUT_STAGING_CREATE") !== "private-test-only") reject("checkout_unavailable",503);
     const provider = await gateway();
+    if (!provider.creationEnabled) reject("checkout_unavailable",503);
     const row = await read<OrderRow>(db.rpc("onix_checkout_hold",{p_id:requestId,p_reservation_id:issued.reserva_id,
       p_proof_hash:orderProof,p_total_cents:quote.totalCents,p_people:quote.people,p_method:input.method,p_slots:input.slotIds,p_receipt_email:input.email}));
     if (row.gateway_order_id || row.state!=="pending") return response({ok:true,checkout:asCustomer(row)});

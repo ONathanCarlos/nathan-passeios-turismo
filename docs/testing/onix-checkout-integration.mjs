@@ -22,6 +22,7 @@ const runtime = {
   SUPABASE_URL: "https://local-postgrest.example.test", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service-012345678901234567890",
   ONIX_CHECKOUT_ENABLE:"sandbox-only", ONIX_CHECKOUT_STAGING_ORIGIN:"https://local-front.example.test",
   ONIX_CHECKOUT_STAGING_DB:"https://local-postgrest.example.test", ONIX_CHECKOUT_VOUCHER_STATUS:"1",
+  ONIX_CHECKOUT_STAGING_CREATE:"private-test-only", ONIX_CHECKOUT_STAGING_SELLER_ID:"987654",
   MP_TEST_ACCESS_TOKEN:"fixture-only-gateway", MP_TEST_WEBHOOK_SECRET:"fixture-only-webhook",
   ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"fixture-only-worker-012345678901234567890",
   ONIX_CHECKOUT_STAGING_ANDROID:"isolated-enrollment",

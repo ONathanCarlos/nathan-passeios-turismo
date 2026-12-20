@@ -43,7 +43,12 @@ export function checkoutInstructions(o: GatewayResponse, method: CheckoutRequest
 // Sandbox only until the real seller and every public workflow have been
 // verified. Idempotency key must be persisted before provider interaction.
 // Never substitute a new key after a network error or unverified response.
-export async function sandboxGateway(accessToken: string, transport: typeof fetch = fetch) {
+export interface StagingOrderGate {
+  create: string;
+  sellerId: string;
+  returnOrigin: string;
+}
+export async function sandboxGateway(accessToken: string, transport: typeof fetch = fetch, gate?: StagingOrderGate) {
   if (!accessToken.trim()) throw new Error("sandbox_not_configured");
   const request = async <T>(url: string, body?: object, idempotency?: string): Promise<T> => {
     const response = await transport(url, { method: body ? "POST" : "GET", redirect: "error",
@@ -60,14 +65,18 @@ export async function sandboxGateway(accessToken: string, transport: typeof fetc
   if (!seller.tags?.includes("test_user") || seller.site_id !== "MLB" || !/^\d+$/.test(sellerId)) {
     throw new Error("sandbox_seller_not_verified");
   }
+  const creationEnabled = gate?.create === "private-test-only" && gate.sellerId === sellerId;
   return {
+    creationEnabled,
     async start(quote: CheckoutRequest) {
+      if (!creationEnabled) throw new Error("sandbox_order_creation_disabled");
       if (!UUID.test(quote.orderKey) || !Number.isSafeInteger(quote.cents) || quote.cents < 100 ||
           quote.cents > 100_000_000 || !["pix","credit"].includes(quote.method)) throw new Error("invalid_sandbox_checkout");
       const url = new URL(quote.returnUrl);
-      if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search ||
+      if (url.origin !== gate?.returnOrigin || url.pathname !== "/pagamento/retorno-teste" ||
+          url.protocol !== "https:" || url.username || url.password || url.hash || url.search ||
           /(^|\.)(onixturismobuzios|nathanturismo)\.com\.br$/i.test(url.hostname)) throw new Error("unsafe_sandbox_return");
-      const amount = (quote.cents / 100).toFixed(2);
+      const amount = String(Math.floor(quote.cents / 100)) + "." + String(quote.cents % 100).padStart(2, "0");
       const common = { type: "online", total_amount: amount, external_reference: "onix-" + quote.orderKey,
         payer: { email: "test_payer@example.com" } };
       const body = quote.method === "pix" ? {
