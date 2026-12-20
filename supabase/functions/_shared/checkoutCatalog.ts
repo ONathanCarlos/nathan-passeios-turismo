@@ -1,5 +1,5 @@
 import { cents } from "./checkoutOrder.ts";
-import { isExcludedCheckoutTour, quoteCheckout, type CheckoutMethod, type Discount, type PricingRule } from "./checkoutQuote.ts";
+import { isConfiguredCheckoutTour, quoteCheckout, type CheckoutMethod, type Discount, type PricingRule } from "./checkoutQuote.ts";
 
 export type CatalogTour = { key: string; ativo: boolean; preco: number | string };
 export type CatalogPackage = { key: string; ativo: boolean; preco: number | string; tour_keys: string[] };
@@ -16,7 +16,7 @@ export function resolveCatalogPurchase(input: {
   qr?: PromoRow | null; verifiedCouponPct?: number;
 }) {
   const keys = input.items.map(item => item.tour_key);
-  if (!keys.length || input.items.some(i => i.data_viagem !== input.savedDate) || keys.some(isExcludedCheckoutTour)) throw new Error("purchase_unavailable");
+  if (!keys.length || input.items.some(i => i.data_viagem !== input.savedDate) || keys.some(key => !isConfiguredCheckoutTour(key))) throw new Error("purchase_unavailable");
   const tours = keys.map(key => input.tours.find(t => t.key === key && t.ativo));
   if (tours.some(t => !t)) throw new Error("purchase_unavailable");
   const pack = input.package;
@@ -28,7 +28,9 @@ export function resolveCatalogPurchase(input: {
   const pricing: PricingRule = pack ? "package" : keys[0] === "almoco" ? "lunch" : "standard";
   const baseCents = cents(pack ? pack.preco : tours[0]?.preco);
   if (!baseCents) throw new Error("price_unavailable");
-  if (input.savedPeople !== input.savedAdults + input.ages.length) throw new Error("invalid_party");
+  if (input.savedPeople !== input.savedAdults + input.ages.length ||
+      (pricing === "lunch" && input.savedPeople > 8) ||
+      (pricing === "standard" && keys[0] === "mergulho" && input.ages.length)) throw new Error("invalid_party");
   let discount: Discount | undefined;
   if (input.qr && input.savedCoupon) throw new Error("discount_unverified");
   if (input.qr) {

@@ -1,3 +1,4 @@
+import { requiresCheckoutSlot } from "./checkoutQuote.ts";
 import { isTravelDate } from "./tourAvailability.ts";
 
 const slotFormat = new Intl.DateTimeFormat("en-GB", {
@@ -5,8 +6,7 @@ const slotFormat = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
-export const isSlotTourKey = (key: unknown): key is string =>
-  typeof key === "string" && /^[a-z0-9_-]{1,80}$/.test(key) && !/(^|[_-])lancha($|[_-])/.test(key);
+export const isSlotTourKey = requiresCheckoutSlot;
 
 export function slotLocalTime(iso: string) {
   const pieces = slotFormat.formatToParts(new Date(iso));

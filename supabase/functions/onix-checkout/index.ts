@@ -3,7 +3,7 @@ import { resolveCatalogPurchase, type CatalogPackage, type CatalogTour, type Pro
 import { validAdminToken } from "../_shared/adminPushAuth.ts";
 import { productionReadGateway, sandboxGateway } from "../_shared/checkoutGateway.ts";
 import { cents, validOrderWebhook } from "../_shared/checkoutOrder.ts";
-import { isExcludedCheckoutTour } from "../_shared/checkoutQuote.ts";
+import { isConfiguredCheckoutTour, requiresCheckoutSlot } from "../_shared/checkoutQuote.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const backend = env("SUPABASE_URL");
@@ -136,10 +136,14 @@ Deno.serve(async req => {
         .eq("id",issued.reserva_id).maybeSingle()),
       read<Item[]>(db.from("reserva_passeios").select("tour_key,data_viagem").eq("emissao_id",issued.id).order("ordem")),
     ]);
-    if (!reservation || reservation.status !== "pendente" || !items.length || items.some(i=>isExcludedCheckoutTour(i.tour_key))) {
+    if (!reservation || reservation.status !== "pendente" || !items.length || items.some(i=>!isConfiguredCheckoutTour(i.tour_key))) {
       reject("purchase_unavailable");
     }
-    const needed = items.filter(i=>i.tour_key!=="almoco").map(i=>i.tour_key);
+    const tours = await read<CatalogTour[]>(db.from("tours").select("key,ativo,preco").in("key",items.map(i=>i.tour_key)));
+    if (items.some(item => !tours.some(tour => tour.key === item.tour_key && tour.ativo === true && (cents(tour.preco) ?? 0) > 0))) {
+      reject("purchase_unavailable");
+    }
+    const needed = items.filter(i=>requiresCheckoutSlot(i.tour_key)).map(i=>i.tour_key);
     const slots = needed.length ? (await read<Slot[]>(db.from("onix_checkout_slots").select("id,tour_key,starts_at,remaining")
       .in("tour_key",needed).gte("starts_at",reservation.data_viagem+"T00:00:00-03:00")
       .lt("starts_at",reservation.data_viagem+"T23:59:59.999-03:00").order("starts_at").limit(300)))
@@ -155,8 +159,7 @@ Deno.serve(async req => {
     // The stage SDK also rechecks the same hold SQL if another shopper uses the
     // last places between options and creation. Existing retry uses same IDs.
     if (!existing && (selected.length !== needed.length || needed.some(k=>!selected.some(s=>s.tour_key===k)))) reject("insufficient_seats");
-    const [tours, pack, promo] = await Promise.all([
-      read<CatalogTour[]>(db.from("tours").select("key,ativo,preco").in("key",items.map(i=>i.tour_key))),
+    const [pack, promo] = await Promise.all([
       typeof input.packageKey==="string" && /^[a-z0-9_-]{1,120}$/i.test(input.packageKey)
         ? read<CatalogPackage|null>(db.from("pacotes").select("key,ativo,preco,tour_keys").eq("key",input.packageKey).maybeSingle()) : null,
       typeof input.qrKey==="string" && /^qr(5|10|20)(-[a-z0-9_-]{1,80})?$/.test(input.qrKey)

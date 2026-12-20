@@ -27,6 +27,15 @@ export function isExcludedCheckoutTour(tourKey: string) {
   return /(?:^|[_-])lancha(?:$|[_-])/i.test(tourKey);
 }
 
+// Explicitly matched to structured reservation forms. A new CMS listing
+// remains a WhatsApp pre-reservation until its fare and inventory are reviewed.
+const inventoryTours = new Set(["escuna", "catamara", "buggy", "mergulho", "jardineira", "arraial", "cabofrio"]);
+
+export const requiresCheckoutSlot = (key: unknown): key is string =>
+  typeof key === "string" && inventoryTours.has(key);
+export const isConfiguredCheckoutTour = (key: unknown): key is string =>
+  key === "almoco" || requiresCheckoutSlot(key);
+
 export function quoteCheckout(input: CheckoutFare) {
   const { tourKeys, date, adults, childAges, baseCents, method, pricing, discount } = input;
   const people = adults + childAges.length;
@@ -75,10 +84,10 @@ export function quoteCheckout(input: CheckoutFare) {
 export function checkoutAvailability(
   tours: readonly { key: string; unboundedDining?: boolean; confirmedRemaining: number | null }[], people: number,
 ): "excluded" | "sold_out" | "confirm_with_operator" | "available" {
-  if (!tours.length || !integer(people, 1, 100) || tours.some(t => isExcludedCheckoutTour(t.key))) return "excluded";
+  if (!tours.length || !integer(people, 1, 100) || tours.some(t => !isConfiguredCheckoutTour(t.key))) return "excluded";
   let waiting = false;
   for (const t of tours) {
-    if (t.unboundedDining) continue;
+    if (t.key === "almoco" && t.unboundedDining) continue;
     const max = TOUR_CAPACITIES[t.key as keyof typeof TOUR_CAPACITIES] ?? 1000;
     if (t.confirmedRemaining === null || !integer(t.confirmedRemaining, 0, max)) waiting = true;
     else if (t.confirmedRemaining < people) return "sold_out";
