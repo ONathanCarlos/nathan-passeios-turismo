@@ -20,12 +20,23 @@ centavo a centavo com o valor revisado. As oito rotas são cobertas
 por testes de catálogo e roteamento. O estoque não toma o limite nominal
 da embarcação como saldo. Nenhuma disponibilidade real foi cadastrada.
 
-Ainda para encerrar essa etapa: gravar a seleção aceita na mesma operação
-da pré-reserva; então usar somente os dados gravados para consultar
-preços de pacote/campanha e idades e repetir a cotação no servidor.
-Cupons fora dos tipos verificados ficam fora da cobrança até ter regra
-validada. Conferir que os horários de pacotes não se sobrepõem e respeitam
-o check-in informado pelo operador antes de liberar. Um futuro passeio
-somente do CMS mantém o WhatsApp até ter formulário e regra de preço
-verificados. Despacho, Mercado Pago real e publicação não fazem parte
-deste rascunho.
+A captura opcional de homologação agora grava a escolha e o aceite junto
+com a mesma pré-reserva. O checkout usa os dados gravados para conferir
+o método, idades, pacote, QR e preço. A escolha não pode ser trocada em
+retry. Esta versão só captura quando frontend e banco de homologação estão
+fixados e `ONIX_CHECKOUT_CAPTURE_REVIEW=isolated-review-v1`; instalações
+existentes do WhatsApp não precisam do esquema nem da flag. Os scripts
+SQL demonstrativos estão em `docs/testing` e não são publicados/aplicados
+por este rascunho.
+
+Antes da liberação: cadastrar horários e conferir saldo real com o
+operador, inclusive intervalos de pacotes e check-in; conferir os cupons
+com regras ainda não verificadas. O site mantém o WhatsApp para ausência
+de autorização ou para um eventual passeio novo só do CMS sem formulário
+e cotação verificados. O Mercado Pago real, os avisos e a publicação
+não fazem parte desta homologação.
+
+Verificação: rotas e regras de preço/capacidade (Vitest), dados descartáveis
+no PostgreSQL com capturas atômicas para almoço e termos, e endpoint de
+opções por passeio/data/grupo. Mudanças depois da revisão não chegaram
+à retenção nem ao simulador do Mercado Pago.

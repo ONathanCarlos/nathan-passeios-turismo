@@ -33,7 +33,7 @@ const mk = n=>`32111111-1111-4111-8111-11111111${String(n).padStart(4,"0")}`;
 const date="2099-11-30", slotTime=date+"T17:00:00Z";
 const fixtures = [1,2,3].map(n=>({id:mk(n),req:mk(n+100),v:mk(n+200),proof:String(n).repeat(64),token:String(n+3).repeat(64),
   provider:"ORDTST"+String(n).repeat(26),providerState:"created"}));
-const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","onix_checkout_seat_holds","tours","booking_terms_acceptances","onix_android_booking_push"]);
+const tables=new Set(["reservas","reserva_passeios","reserva_voucher_emissoes","reserva_voucher_acessos","onix_checkout_orders","onix_checkout_slots","onix_checkout_seat_holds","onix_checkout_review_selections","tours","booking_terms_acceptances","onix_android_booking_push"]);
 const ok = (data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const idFields=/^[a-z_]+$/;
 let getCount=0, postCount=0;
@@ -152,7 +152,8 @@ try{
     create table public.reserva_voucher_emissoes(id uuid primary key,reserva_id uuid,request_id uuid,request_proof_hash text,status text,codigo_reserva text,idioma text,total_pessoas int,request_expires_at timestamptz);
     create table public.reserva_voucher_acessos(emissao_id uuid,token_hash text,revogado_em timestamptz);
     create table public.reservation_seat_confirmations(reservation_id uuid);
-    create table public.booking_terms_acceptances(reserva_id uuid,tour_keys jsonb,accepted_at timestamptz);
+    create table public.booking_terms_acceptances(reserva_id uuid,tour_keys jsonb,accepted_at timestamptz,context text default 'reservation');
+    create table public.onix_checkout_review_selections(issuance_id uuid primary key,selection jsonb);
     create table public.tours(key text,ativo boolean,preco numeric);
     create table public.onix_android_booking_push(slot int primary key,endpoint text,p256dh text,auth text);
     insert into public.tours values('escuna',true,70);
@@ -167,7 +168,7 @@ try{
     await db.query("insert into public.reserva_voucher_emissoes values($1,$2,$3,$4,'issued','TESTE001','pt',1,now()+interval '2 hours')",[f.v,f.id,f.req,sha("onix-voucher-request-v1:"+f.proof)]);
     await db.query("insert into public.reserva_passeios values($1,'escuna',$2,1,'TESTE-ESC','Escuna fictícia','A confirmar','escuna')",[f.v,date]);
     await db.query("insert into public.reserva_voucher_acessos values($1,$2,null)",[f.v,sha(f.token)]);
-    await db.query("insert into public.booking_terms_acceptances values($1,'[\"escuna\"]',now())",[f.id]);
+    await db.query("insert into public.booking_terms_acceptances(reserva_id,tour_keys,accepted_at) values($1,'[\"escuna\"]',now())",[f.id]);
   }
   await load("supabase/functions/onix-checkout/index.ts");
   assert.equal(typeof edge,"function");
@@ -211,6 +212,25 @@ try{
   assert.equal(postCount,0);
   assert.equal(getCount,0);
   console.log("PASS: eight tours, active price, exact group seats and local date; lunch cap-exempt, Lancha and CMS-only excluded without calling provider.");
+  runtime.ONIX_CHECKOUT_CAPTURE_REVIEW="isolated-review-v1";
+  const captured=fixtures[0];
+  const eligibility=await browser(captured,{action:"options"});
+  assert.equal(eligibility.status,409);
+  assert.equal((await eligibility.json()).error,"selection_unverified");
+  await db.query("insert into public.onix_checkout_review_selections values($1,$2::jsonb)",[
+    captured.v,JSON.stringify({version:1,date,tourKeys:["escuna"],adults:1,childAges:[],packageKey:null,qrKey:null,method:"credit"}),
+  ]);
+  assert.equal((await browser(captured,{action:"options"})).status,200);
+  const tryStart={action:"start",method:"credit",ages:[],expectedCents:7700,slotIds:[slot],email:"nobody@example.test"};
+  for(const change of [{qrKey:"qr5"},{ages:[8]},{method:"pix"},{packageKey:"other-pack"}]){
+    const rejected=await browser(captured,{...tryStart,...change});
+    assert.equal(rejected.status,409);
+    assert.equal((await rejected.json()).error,"selection_unverified");
+  }
+  assert.equal(postCount,0);
+  assert.equal((await db.query("select count(*)::int as n from public.onix_checkout_orders")).rows[0].n,0);
+  delete runtime.ONIX_CHECKOUT_CAPTURE_REVIEW;
+  console.log("PASS: changing party, QR, package or method after immutable review blocks attempt before any order or provider call.");
   const {handleVoucherAction}=await load("supabase/functions/_shared/vouchers.ts");
   const {createClient}=require("@supabase/supabase-js");
   const voucherDb=createClient(runtime.SUPABASE_URL,runtime.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});

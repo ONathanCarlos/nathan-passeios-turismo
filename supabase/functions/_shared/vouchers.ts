@@ -1,3 +1,4 @@
+import { prepareCheckoutReview } from "./checkoutReviewCapture.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { buildCompactVoucherMessage } from "./voucherMessage.ts";
@@ -139,7 +140,7 @@ const localizedTourName = (key: string, lang: "pt" | "es" | "en" | "fr" | "it", 
   return str(cmsName, 200) || builtInNames[key]?.[lang] || builtInNames[key]?.pt || key;
 };
 
-export const handleVoucherAction = async (action: string, body: Record<string, unknown>, supabase: SupabaseClient): Promise<Response> => {
+export const handleVoucherAction = async (action: string, body: Record<string, unknown>, supabase: SupabaseClient, captureReview = false): Promise<Response> => {
   try {
     if (action === "create_reserva_voucher") {
       const nome = str(body.nome, 200);
@@ -165,6 +166,17 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
         || !Number.isInteger(totalPeople) || totalPeople < 1 || totalPeople > 100) {
         return json({ ok: false, error: "invalid_input" }, 400);
       }
+      if (captureReview) {
+        const reservation = {nome, telefone, destino, email:str(body.email,200)||null,data_viagem:date,passageiros:passengers,
+          cupom_aplicado:str(body.cupom_aplicado,60)||null,valor_original:originalAmount,valor_com_desconto:discountedAmount};
+        const choice = await prepareCheckoutReview(supabase, {raw:body.checkout_selection,route:"lunch",reservation,people:totalPeople});
+        if (choice) {
+          const {data,error} = await supabase.rpc("onix_review_lunch", {p_reserva:reservation,
+            p_voucher:{request_id:requestId, proof_hash:await makeProofHash(proof),idioma:lang,total_pessoas:totalPeople},p_choice:choice});
+          if (error || !data) return json({ok:false,error:"reservation_save_failed"},503);
+          return json({ok:true,id:data,checkout_review:true});
+        }
+      }
       const { data, error } = await supabase.rpc("create_reserva_voucher_request", {
         p_request_id: requestId,
         p_proof_hash: await makeProofHash(proof),
@@ -184,7 +196,7 @@ export const handleVoucherAction = async (action: string, body: Record<string, u
         console.error("create_reserva_voucher_failed", { code: errorCode(error) });
         return json({ ok: false, error: "reservation_save_failed" }, 500);
       }
-      return json({ ok: true, id: data });
+      return json({ ok: true, id: data, ...(body.checkout_selection != null ? {checkout_review:false} : {}) });
     }
 
     if (action === "issue_reserva_vouchers") {

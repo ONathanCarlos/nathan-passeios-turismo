@@ -1,3 +1,4 @@
+import { prepareCheckoutReview } from "./checkoutReviewCapture.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { BOOKING_TERMS_VERSION, BOOKING_TERMS_TEXT } from "./bookingTermsContent.ts";
@@ -20,7 +21,7 @@ export function validTermsConsent(value: unknown): value is {accepted: true; ver
     && typeof v.language === "string" && ["pt","es","en","fr","it"].includes(v.language);
 }
 
-export async function handleBookingTermsAction(action: string, body: Record<string, unknown>, db: SupabaseClient): Promise<Response> {
+export async function handleBookingTermsAction(action: string, body: Record<string, unknown>, db: SupabaseClient, captureReview = false): Promise<Response> {
   if (!validTermsConsent(body.terms_acceptance)) return reply({ok:false,error:"terms_required"},400);
   const terms = body.terms_acceptance;
   try {
@@ -73,9 +74,19 @@ export async function handleBookingTermsAction(action: string, body: Record<stri
       voucher = {request_id:v.request_id,proof_hash:await hash(`onix-voucher-request-v1:${text(v.request_proof,64).toLowerCase()}`),idioma:v.idioma,total_pessoas:v.total_pessoas};
     }
     const reservation = {nome,telefone,destino,email:text(body.email)||null,data_viagem:date,passageiros:passengers,cupom_aplicado:text(body.cupom_aplicado,60)||null,valor_original:original,valor_com_desconto:discounted};
+    if (captureReview && voucher) {
+      const choice = await prepareCheckoutReview(db, {raw:body.checkout_selection, route:"terms",
+        reservation, people:Number(voucher.total_pessoas), terms});
+      if (choice) {
+        const {data:id,error:saveError} = await db.rpc("onix_create_review_with_terms_v1",
+          {p_reserva:reservation,p_terms:terms,p_voucher:voucher,p_choice:choice});
+        if (saveError || !id) return reply({ok:false,error:"reservation_save_failed"},503);
+        return reply({ok:true,id,terms_recorded:true,checkout_review:true});
+      }
+    }
     const {data: id, error: saveError} = await db.rpc("create_reserva_with_terms",{p_reserva:reservation,p_terms:{...terms,payload_hash:await hash(JSON.stringify(reservation))},p_voucher:voucher});
     if (saveError || !id) return reply({ok:false,error:"reservation_save_failed"},503);
-    return reply({ok:true,id,terms_recorded:true});
+    return reply({ok:true,id,terms_recorded:true,...(body.checkout_selection != null ? {checkout_review:false} : {})});
   } catch {
     return reply({ok:false,error:"terms_service_unavailable"},503);
   }

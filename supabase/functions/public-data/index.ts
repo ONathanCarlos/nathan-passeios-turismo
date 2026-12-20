@@ -1,3 +1,4 @@
+import { allowCheckoutReviewCapture } from "../_shared/checkoutReviewCapture.ts";
 import { LIVE_BOOKING_ORIGIN, notifyAndroidAfterSave } from "../_shared/androidBookingNotice.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -34,12 +35,14 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const action = body?.action;
+    const captureReview = body?.checkout_selection != null &&
+      allowCheckoutReviewCapture(key => Deno.env.get(key), req.headers.get("origin"));
 
     if (typeof action === "string" && BOOKING_TERMS_ACTIONS.has(action)) {
-      return await handleBookingTermsAction(action, body as Record<string, unknown>, supabase);
+      return await handleBookingTermsAction(action, body as Record<string, unknown>, supabase, captureReview);
     }
     if (typeof action === "string" && VOUCHER_ACTIONS.has(action)) {
-      return await handleVoucherAction(action, body as Record<string, unknown>, supabase);
+      return await handleVoucherAction(action, body as Record<string, unknown>, supabase, captureReview);
     }
 
     // -------------------- LEADS --------------------

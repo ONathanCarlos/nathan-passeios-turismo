@@ -1,3 +1,5 @@
+import { bindCheckoutSelection } from "../_shared/checkoutSelection.ts";
+import { allowCheckoutReviewCapture } from "../_shared/checkoutReviewCapture.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.105.4";
 import { resolveCatalogPurchase, type CatalogPackage, type CatalogTour, type PromoRow } from "../_shared/checkoutCatalog.ts";
 import { validAdminToken } from "../_shared/adminPushAuth.ts";
@@ -139,6 +141,11 @@ Deno.serve(async req => {
     if (!reservation || reservation.status !== "pendente" || !items.length || items.some(i=>!isConfiguredCheckoutTour(i.tour_key))) {
       reject("purchase_unavailable");
     }
+    const captureReview = allowCheckoutReviewCapture(key => Deno.env.get(key), req.headers.get("origin"));
+    const facts = captureReview
+      ? await read<{selection:unknown}|null>(db.from("onix_checkout_review_selections").select("selection").eq("issuance_id",issued.id).maybeSingle())
+      : null;
+    if (captureReview && !facts) reject("selection_unverified");
     const tours = await read<CatalogTour[]>(db.from("tours").select("key,ativo,preco").in("key",items.map(i=>i.tour_key)));
     if (items.some(item => !tours.some(tour => tour.key === item.tour_key && tour.ativo === true && (cents(tour.preco) ?? 0) > 0))) {
       reject("purchase_unavailable");
@@ -159,24 +166,35 @@ Deno.serve(async req => {
     // The stage SDK also rechecks the same hold SQL if another shopper uses the
     // last places between options and creation. Existing retry uses same IDs.
     if (!existing && (selected.length !== needed.length || needed.some(k=>!selected.some(s=>s.tour_key===k)))) reject("insufficient_seats");
+    const terms = await read<{tour_keys:string[];context?:string} | null>(db.from("booking_terms_acceptances").select("tour_keys,context")
+      .eq("reserva_id",issued.reserva_id).order("accepted_at",{ascending:false}).limit(1).maybeSingle());
+    let pickedPackage = input.packageKey, pickedQr = input.qrKey, pickedAges = input.ages as number[];
+    if (captureReview) {
+      try {
+        const selection = bindCheckoutSelection({items,reservationDate:reservation.data_viagem,adults:reservation.passageiros,
+          people:issued.total_pessoas,savedCoupon:reservation.cupom_aplicado,terms,stored:facts?.selection,
+          requested:{ages:input.ages,packageKey:input.packageKey,qrKey:input.qrKey,method:input.method}});
+        pickedPackage = selection.packageKey;
+        pickedQr = selection.qrKey;
+        pickedAges = selection.ages;
+      } catch { reject("selection_unverified"); }
+    }
     const [pack, promo] = await Promise.all([
-      typeof input.packageKey==="string" && /^[a-z0-9_-]{1,120}$/i.test(input.packageKey)
-        ? read<CatalogPackage|null>(db.from("pacotes").select("key,ativo,preco,tour_keys").eq("key",input.packageKey).maybeSingle()) : null,
-      typeof input.qrKey==="string" && /^qr(5|10|20)(-[a-z0-9_-]{1,80})?$/.test(input.qrKey)
-        ? read<PromoRow|null>(db.from("modais").select("key,ativo,percentual,regra").eq("key",input.qrKey).maybeSingle()) : null,
+      typeof pickedPackage==="string" && /^[a-z0-9_-]{1,120}$/i.test(pickedPackage)
+        ? read<CatalogPackage|null>(db.from("pacotes").select("key,ativo,preco,tour_keys").eq("key",pickedPackage).maybeSingle()) : null,
+      typeof pickedQr==="string" && /^qr(5|10|20)(-[a-z0-9_-]{1,80})?$/.test(pickedQr)
+        ? read<PromoRow|null>(db.from("modais").select("key,ativo,percentual,regra").eq("key",pickedQr).maybeSingle()) : null,
     ]);
-    if (input.packageKey && !pack || input.qrKey && !promo) reject("price_changed_review");
+    if (pickedPackage && !pack || pickedQr && !promo) reject("price_changed_review");
     const expected = cents(input.expectedCents != null && Number.isInteger(input.expectedCents) ? Number(input.expectedCents)/100 : null);
     if (expected === null || expected !== cents(reservation.valor_com_desconto)) reject("price_changed_review");
-    const terms = await read<{tour_keys:string[]} | null>(db.from("booking_terms_acceptances").select("tour_keys")
-      .eq("reserva_id",issued.reserva_id).order("accepted_at",{ascending:false}).limit(1).maybeSingle());
     const lunchOnly = items.length === 1 && items[0].tour_key === "almoco" && !pack;
     if (!lunchOnly && (!terms || !Array.isArray(terms.tour_keys) || items.some(i=>!terms.tour_keys.includes(i.tour_key)))) reject("terms_unverified");
     let quote;
     try {
       quote = resolveCatalogPurchase({items,tours,package:pack,qr:promo,savedDate:reservation.data_viagem,
         savedPeople:issued.total_pessoas,savedAdults:reservation.passageiros,savedCoupon:reservation.cupom_aplicado,
-        ages:input.ages,method:input.method,shownCents:expected});
+        ages:pickedAges,method:input.method,shownCents:expected});
     } catch { return response({ok:false,error:"price_changed_review"},409); }
     // Reject a live seller credential before holding inventory.
     if (env("ONIX_CHECKOUT_STAGING_CREATE") !== "private-test-only") reject("checkout_unavailable",503);
