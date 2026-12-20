@@ -120,3 +120,22 @@ cofre do servidor, nunca no projeto frontend nem no chat.
   o token ao site publicado ou verifica a conta real até que a função seja
   implantada e o ADM execute a consulta privada. Não é instrução para apertar
   Publicar, alterar o fluxo do WhatsApp ou fazer cobrança real.
+
+
+### Isolated Orders POST gate
+
+Creation stays off unless the existing isolated HTTPS origin/database checks pass,
+`ONIX_CHECKOUT_STAGING_CREATE=private-test-only` and
+`ONIX_CHECKOUT_STAGING_SELLER_ID` matches the Brazilian test seller returned by
+the provider. It uses a synthetic payer, the staging return path, immutable
+database cents and the persisted attempt UUID. After an ambiguous network failure,
+retry the same attempt, never generate a fresh idempotency key.
+
+The production adapter is still GET-only. Before enabling live POSTs, verify
+the seller/app has both Checkout API Orders (Pix QR) and Checkout Pro Orders
+(hosted card), the card-only UI when signed in, and the real approval, rejection
+and expiration lifecycle with a separately approved controlled test. Do not
+replace staging credentials or payer fixtures with production values.
+
+Official docs: [Checkout Pro Orders](https://www.mercadopago.com.br/developers/pt/docs/checkout-pro-orders/create-order),
+[Checkout API Orders](https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-api/create-order/post).
