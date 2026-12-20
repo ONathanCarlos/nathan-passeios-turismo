@@ -237,16 +237,29 @@ export async function createReservaInDb(
   }
 }
 
+export type CheckoutSelection = {
+  version: 1;
+  date: string;
+  tourKeys: string[];
+  adults: number;
+  childAges: number[];
+  packageKey: string | null;
+  qrKey: string | null;
+  method: "pix" | "credit";
+};
+
 export interface VoucherReservaRequest {
   requestId: string;
   requestProof: string;
   idioma: Lang;
   totalPessoas: number;
+  checkoutSelection?: CheckoutSelection;
+  onCheckoutReview?: (eligible: boolean) => void;
 }
 
 /** Cria a reserva e o desafio privado de voucher em uma única operação idempotente. */
 export async function createReservaVoucherInDb(reserva: NewReserva, voucher: VoucherReservaRequest): Promise<string> {
-  const result = await callPublic<{ ok: boolean; id?: string; error?: string }>(reserva.terms_acceptance ? "create_reserva_terms" : "create_reserva_voucher", {
+  const result = await callPublic<{ ok: boolean; id?: string; error?: string; checkout_review?: boolean }>(reserva.terms_acceptance ? "create_reserva_terms" : "create_reserva_voucher", {
     nome: reserva.nome,
     telefone: onlyDigits(reserva.telefone),
     email: reserva.email || null,
@@ -260,12 +273,14 @@ export async function createReservaVoucherInDb(reserva: NewReserva, voucher: Vou
     request_proof: voucher.requestProof,
     idioma: voucher.idioma,
     total_pessoas: voucher.totalPessoas,
+    ...(voucher.checkoutSelection ? { checkout_selection: voucher.checkoutSelection } : {}),
     ...(reserva.terms_acceptance ? {
       terms_acceptance: reserva.terms_acceptance,
       voucher_request: { request_id: voucher.requestId, request_proof: voucher.requestProof, idioma: voucher.idioma, total_pessoas: voucher.totalPessoas },
     } : {}),
   });
   if (!result?.ok || !result.id) throw new Error(result?.error || "reservation_save_failed");
+  if (voucher.checkoutSelection) voucher.onCheckoutReview?.(result.checkout_review === true);
   return result.id;
 }
 
