@@ -51,3 +51,9 @@ by matching components, or choosing a promotion from its price.
 The test fixture at the existing integrated harness needs an explicit
 `context: 'reservation'` (or complete trusted metadata) when wiring.
 No schema/auth migration or checkout endpoint changes are part of this commit.
+
+## Sandbox-only SQL prototype
+
+The insert-once table/function are in `docs/testing/onix-checkout-review-selection.sql`, intentionally **not** in automated migration directories. Run `ONIX_E2E_DEPS=/path/to/test/dependencies node docs/testing/onix-checkout-review-selection.mjs` against disposable PGlite only. It applies the real base voucher and terms SQL plus synthetic input. The write RPC locks the original proof-verified pending issuance, allows exact replay, rejects any changed facts, prohibits adding facts after a previously issued voucher, and does not change any old save/issue functions. Old frontend clients still save/send pre-reservations and issue official vouchers as before, with no checkout record.
+
+The prototype is not an atomic replacement for first review/save: call only after the original reservation and terms have been written by the trusted Edge workflow and before voucher issuance. If the record could not be stored, do not advertise checkout; resolve strict binding before any future order or hold. Production integration additionally needs atomic first review/terms persistence (including original package/campaign identity at terms time), independent current catalog/promotion checks, explicit server-only configuration, and removing the legacy fallback from live code. Marking a row pending is not permission to collect or expose data; there is no production collection or SQL deployment in this branch.
