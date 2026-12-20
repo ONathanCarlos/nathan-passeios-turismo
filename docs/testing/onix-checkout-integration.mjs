@@ -171,6 +171,46 @@ try{
   }
   await load("supabase/functions/onix-checkout/index.ts");
   assert.equal(typeof edge,"function");
+  // Read-only options through the real function, tested against database
+  // rows for every structured form, before any fake provider call.
+  const selectionDate="2099-12-02";
+  const catalogKeys=["escuna","catamara","buggy","mergulho","jardineira","arraial","cabofrio","almoco","lancha","cms_somente_whatsapp"];
+  let n=30;
+  for (const key of catalogKeys) {
+    n++;
+    if (key!=="escuna") await db.query("insert into public.tours values($1,true,70)",[key]);
+    const f={id:mk(n),req:mk(n+100),v:mk(n+200),proof:n.toString(16).padStart(64,"a")};
+    await db.query("insert into public.reservas values($1,'Grupo Exemplo',$2,3,null,210,$3,'pendente')",[f.id,selectionDate,key]);
+    await db.query("insert into public.reserva_voucher_emissoes values($1,$2,$3,$4,'issued','TESTE002','pt',3,now()+interval '2 hours')",[f.v,f.id,f.req,sha("onix-voucher-request-v1:"+f.proof)]);
+    await db.query("insert into public.reserva_passeios values($1,$2,$3,1,'TESTE-CAT','Passeio fictício','A confirmar',null)",[f.v,key,selectionDate]);
+    if (["lancha","cms_somente_whatsapp"].includes(key)) {
+      const blocked=await browser(f,{action:"options"});
+      assert.equal(blocked.status,409,key);
+      assert.equal((await blocked.json()).error,"purchase_unavailable",key);
+      continue;
+    }
+    const unbounded=key==="almoco";
+    let equalSlot=null;
+    if (!unbounded) {
+      await db.query("select id from public.onix_checkout_set_slot($1,$2,2,null)",[key,selectionDate+"T13:00:00Z"]);
+      const {rows:[{id}]}=await db.query("select id from public.onix_checkout_set_slot($1,$2,3,null)",[key,selectionDate+"T15:00:00Z"]);
+      equalSlot=id;
+      await db.query("select id from public.onix_checkout_set_slot($1,$2,8,null)",[key,"2099-12-03T13:00:00Z"]);
+    }
+    const available=await browser(f,{action:"options"});
+    assert.equal(available.status,200,key);
+    const options=await available.json();
+    assert.deepEqual(options.needed,unbounded?[]:[key],key);
+    assert.deepEqual(options.slots?.map(slot=>slot.id),unbounded?[]:[equalSlot],key);
+    await db.query("update public.tours set ativo=false where key=$1",[key]);
+    assert.equal((await browser(f,{action:"options"})).status,409,key+" inactive");
+    await db.query("update public.tours set ativo=true, preco=0 where key=$1",[key]);
+    assert.equal((await browser(f,{action:"options"})).status,409,key+" no price");
+    await db.query("update public.tours set preco=70 where key=$1",[key]);
+  }
+  assert.equal(postCount,0);
+  assert.equal(getCount,0);
+  console.log("PASS: eight tours, active price, exact group seats and local date; lunch cap-exempt, Lancha and CMS-only excluded without calling provider.");
   const {handleVoucherAction}=await load("supabase/functions/_shared/vouchers.ts");
   const {createClient}=require("@supabase/supabase-js");
   const voucherDb=createClient(runtime.SUPABASE_URL,runtime.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
