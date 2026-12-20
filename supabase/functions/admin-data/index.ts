@@ -1,3 +1,4 @@
+import { brasiliaSlotInstant, eligibleSlotTour, isSlotTourKey, slotDayRange, slotLocalTime } from "../_shared/checkoutAdminSlots.ts";
 import { isTravelDate, isCountedTour } from "../_shared/tourAvailability.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -67,6 +68,12 @@ const json = (body: unknown, status = 200) =>
     status,
   });
 
+const scheduleJson = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "private, no-store" },
+    status,
+  });
+
 const CMS_TABLES = new Set([
   "tours", "pacotes", "home_content", "config_global", "modais",
 ]);
@@ -88,6 +95,62 @@ Deno.serve(async (req) => {
     // Toda ação exige token de admin válido
     if (!(await verifyToken(token))) {
       return json({ ok: false, error: "unauthorized" }, 401);
+    }
+
+    if (["checkout_slot_tours", "checkout_slots_for_day", "checkout_slot_save"].includes(action)) {
+      if (req.method !== "POST") return scheduleJson({ ok: false, error: "invalid_method" }, 405);
+      // Preparing departure schedules must not change reservations, start
+      // payment, or switch the legacy confirmation/WhatsApp workflow.
+      if (Deno.env.get("ONIX_DEPARTURE_ADMIN_ENABLE") !== "1") {
+        return scheduleJson({ ok: false, error: "checkout_slots_disabled" }, 404);
+      }
+      const requestOrigin = req.headers.get("origin");
+      const stagingOrigin = Deno.env.get("ONIX_DEPARTURE_ADMIN_STAGING_ORIGIN") || "";
+      let validStaging = false;
+      try {
+        const candidate = new URL(stagingOrigin);
+        validStaging = candidate.protocol === "https:" && candidate.origin === stagingOrigin && requestOrigin === stagingOrigin;
+      } catch { /* no dedicated staging origin configured */ }
+      if (requestOrigin !== "https://onixturismobuzios.com.br" && !validStaging) {
+        return scheduleJson({ ok: false, error: "departure_origin_denied" }, 403);
+      }
+
+      const activeTours = () => supabase.from("tours").select("key,nome_pt").eq("ativo", true);
+      if (action === "checkout_slot_tours") {
+        const { error: readinessError } = await supabase.from("onix_checkout_slots").select("id").limit(1);
+        if (readinessError) return scheduleJson({ ok: false, error: "departure_schema_unavailable" }, 503);
+        const { data, error } = await activeTours().order("nome_pt");
+        if (error) return scheduleJson({ ok: false, error: "checkout_slot_list_failed" }, 503);
+        return scheduleJson({ ok: true, tours: (data ?? []).filter(eligibleSlotTour) });
+      }
+      const range = slotDayRange(body.date);
+      if (!range || !isSlotTourKey(body.tour_key)) return scheduleJson({ ok: false, error: "invalid_input" }, 400);
+      const { data: tour, error: tourError } = await activeTours().eq("key", body.tour_key).maybeSingle();
+      if (tourError) return scheduleJson({ ok: false, error: "checkout_slot_list_failed" }, 503);
+      if (!tour || !eligibleSlotTour(tour)) return scheduleJson({ ok: false, error: "tour_unavailable" }, 409);
+
+      if (action === "checkout_slots_for_day") {
+        const { data: slots, error } = await supabase.from("onix_checkout_slots")
+          .select("id,starts_at,remaining,revision")
+          .eq("tour_key", tour.key).gte("starts_at", range.from).lt("starts_at", range.until)
+          .order("starts_at");
+        if (error) return scheduleJson({ ok: false, error: "checkout_slot_list_failed" }, 503);
+        return scheduleJson({ ok: true, slots: (slots ?? []).map((slot) => ({ ...slot, time: slotLocalTime(slot.starts_at).time })) });
+      }
+
+      const startsAt = brasiliaSlotInstant(body.date, body.time);
+      const revision = body.expected_revision;
+      if (!startsAt || new Date(startsAt).getTime() <= Date.now() ||
+          !Number.isInteger(body.remaining) || body.remaining < 0 || body.remaining > 1000 ||
+          (revision !== null && (!Number.isSafeInteger(revision) || revision < 1))) {
+        return scheduleJson({ ok: false, error: "invalid_input" }, 400);
+      }
+      const { error } = await supabase.rpc("onix_checkout_set_slot", {
+        p_tour_key: tour.key, p_starts_at: startsAt, p_remaining: body.remaining, p_expected_revision: revision,
+      });
+      if (error?.message === "slot_changed_refresh") return scheduleJson({ ok: false, error: "slot_changed_refresh" }, 409);
+      if (error) return scheduleJson({ ok: false, error: "checkout_slot_save_failed" }, 503);
+      return scheduleJson({ ok: true });
     }
 
     if (action === "availability_components") {
