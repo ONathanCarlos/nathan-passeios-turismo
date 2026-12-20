@@ -26,7 +26,7 @@ import {
   isExpired, isTester, isAdminMode, isWelcomeCouponEnabled, loadPromo, savePromo, markCouponUsed, normalizeCoupon, PromoData,
   validateSpecialCoupon, markSpecialUsed, SpecificCoupon,
 } from "@/lib/promo";
-import { createReservaInDb, createReservaVoucherInDb, issueReservaVouchers, saveVoucherMessageInDb, markCouponUsedInDb, syncLead, validateCouponInDb } from "@/lib/db";
+import { createReservaInDb, createReservaVoucherInDb, issueReservaVouchers, saveVoucherMessageInDb, markCouponUsedInDb, syncLead, validateCouponInDb, type CheckoutSelection } from "@/lib/db";
 import { buildBookingPriceBreakdown } from "@/lib/bookingPriceBreakdown";
 import { calculateRegionalBookingFees, JARDINEIRA_FEE_PER_PERSON, REGIONAL_EMBARKATION_FEE_PER_PERSON } from "@/lib/regionalBookingFees";
 import { Tag, ExternalLink, X, Info } from "lucide-react";
@@ -247,6 +247,7 @@ export const StandardForm = ({
   const termsRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const termsTourKeys = packageTourKeys?.length ? packageTourKeys : tourKey ? [tourKey] : [];
   const termsRequired = termsTourKeys.some(key => key !== "almoco");
+  const pendingSelectionFingerprint = useRef<string | null>(null);
   const voucherCredentials = useRef<{ requestId: string; requestProof: string; fingerprint: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [shake, setShake] = useState(0);
@@ -424,7 +425,7 @@ export const StandardForm = ({
         ...amounts, final: amounts.total,
         cashPixTotal: calculateBookingAmounts(original, embarkation.amount, false).total,
         cardTotal: calculateBookingAmounts(original, embarkation.amount, true).total,
-        meta: { value: packagePrice as number, from: false }, qrPercent: 0, qrApplied: false, baseOriginal: original, referenceUnitPrice: packagePrice as number, isQr20: false,
+        meta: { value: packagePrice as number, from: false }, qrPercent: 0, qrKey: null, qrApplied: false, baseOriginal: original, referenceUnitPrice: packagePrice as number, isQr20: false,
       };
     }
     if (!tourKey || priceStatus !== "ready" || typeof cmsPrice !== "number") return null;
@@ -491,7 +492,7 @@ export const StandardForm = ({
       localEmbarkationFee: regionalFees.embarkationFee,
       jardineiraFee: regionalFees.jardineiraFee,
       regionalFeePassengerCount: regionalFees.passengerCount,
-      meta, qrPercent: qr?.percent ?? 0, qrApplied: !!qr, baseOriginal, referenceUnitPrice, isQr20: qr?.campaign === QR20_KEY,
+      meta, qrPercent: qr?.percent ?? 0, qrKey: qr?.campaign ?? null, qrApplied: !!qr, baseOriginal, referenceUnitPrice, isQr20: qr?.campaign === QR20_KEY,
     };
   }, [tourKey, pax, hasKids, ages, kidsN, adultsOnly, effectiveCoupon, isPackage, packagePrice, packageTourKeys, cruiseFeePerPerson, priceStatus, cmsPrice, date, payment, qrPromoVersion]);
 
@@ -770,7 +771,19 @@ export const StandardForm = ({
       tour_keys: termsTourKeys, language: lang, package_key: packageKey,
     } : undefined;
     const reservationWithTerms = { ...reservationData, terms_acceptance: termsAcceptance };
-    const voucherFingerprint = JSON.stringify({ reservationData, totalPeople, idioma: lang, tourKeys: voucherTourKeys, packageKey });
+    const checkoutSelection: CheckoutSelection | undefined =
+      checkoutStaging && priceInfo && reservationData.data_viagem && voucherTourKeys.length > 0 &&
+      (payment === "pix" || payment === "credit") &&
+      voucherTourKeys.every(key => !/(^|[_-])lancha($|[_-])/i.test(key)) ? {
+        version: 1, date: reservationData.data_viagem, tourKeys: voucherTourKeys,
+        adults: parseInt(pax, 10), childAges: !adultsOnly && hasKids === "yes" ? ages.slice(0, kidsN).map(Number) : [],
+        packageKey: packageKey ?? null, qrKey: priceInfo.qrKey, method: payment,
+      } : undefined;
+    const voucherFingerprint = JSON.stringify({ reservationData, totalPeople, idioma: lang, tourKeys: voucherTourKeys, packageKey, checkoutSelection });
+    if (pendingSelectionFingerprint.current && pendingSelectionFingerprint.current !== voucherFingerprint) {
+      toast.error(lang === "pt" ? "Ainda não confirmamos o salvamento anterior. Tente novamente com os mesmos dados." : "We have not confirmed the previous save. Retry with the same details.");
+      return;
+    }
     if (date && voucherTourKeys.length > 0 && voucherCredentials.current?.fingerprint !== voucherFingerprint) {
       voucherCredentials.current = {
         requestId: crypto.randomUUID(),
@@ -786,6 +799,8 @@ export const StandardForm = ({
     setSavingReservation(true);
     let savedId: string | null = null;
     let voucherUnavailable = false;
+    let checkoutReview = false;
+    if (checkoutSelection) pendingSelectionFingerprint.current = voucherFingerprint;
     for (let attempt = 0; attempt < 3 && !savedId; attempt += 1) {
       try {
         savedId = voucherRequest
@@ -793,6 +808,7 @@ export const StandardForm = ({
               ...voucherRequest,
               idioma: lang,
               totalPessoas: totalPeople,
+              ...(checkoutSelection ? { checkoutSelection, onCheckoutReview: (eligible: boolean) => { checkoutReview = eligible; } } : {}),
             })
           : await createReservaInDb(reservationWithTerms);
       } catch {
@@ -800,7 +816,8 @@ export const StandardForm = ({
       }
       if (!savedId && attempt < 2) await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
     }
-    if (!savedId && voucherRequest) {
+    if (savedId && checkoutSelection) pendingSelectionFingerprint.current = null;
+    if (!savedId && voucherRequest && !checkoutSelection) {
       // Contorna indisponibilidade de vouchers, mas exige registro do aceite.
       // Nunca salva sem aceite quando o backend de termos está indisponível.
       voucherUnavailable = true;
@@ -856,13 +873,11 @@ export const StandardForm = ({
       if (issuedMessage) {
         setSavingReservation(false);
         setPendingVoucher(null);
-        const clickPayment = payment === "pix" || payment === "credit" ? payment : null;
-        const checkout: CheckoutReview | undefined = checkoutStaging && clickPayment && priceInfo &&
-          voucherTourKeys.every(key => !/(^|[_-])lancha($|[_-])/i.test(key)) ? {
+        const checkout: CheckoutReview | undefined = checkoutReview && checkoutSelection && priceInfo ? {
             requestId: pending.requestId, proof: pending.requestProof, voucherPath: safeCheckoutVoucherPath(voucherLink),
-            expectedCents: Math.round(priceInfo.final * 100), method: clickPayment,
-            ages: !adultsOnly && hasKids === "yes" ? ages.slice(0,kidsN).map(Number) : [],
-            packageKey, qrKey: tourKey ? loadQrPromoForTour(tourKey)?.campaign : undefined,
+            expectedCents: Math.round(priceInfo.final * 100), method: checkoutSelection.method,
+            ages: checkoutSelection.childAges,
+            packageKey: checkoutSelection.packageKey ?? undefined, qrKey: checkoutSelection.qrKey ?? undefined,
           } : undefined;
         setOutput({ text: issuedMessage, rows, checkout });
         return;
