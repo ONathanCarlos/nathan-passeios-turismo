@@ -1,3 +1,4 @@
+import { AdminPaymentBadge } from "@/components/admin/AdminPaymentBadge";
 import { CheckoutSlotsAdmin } from "../CheckoutSlotsAdmin";
 import { DateOccupancyAdmin } from "../DateOccupancyAdmin";
 import { useEffect, useState } from "react";
@@ -130,6 +131,7 @@ export const ReservasSection = () => {
                       {isDone ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
                       {isDone ? "Concluída" : "Pendente"}
                     </button>
+                    <AdminPaymentBadge status={reservation.checkout_payment_status} />
                   </TableCell>
                   <TableCell className="min-w-40 text-[10px]">
                     {reservation.terms_acceptance ? <>

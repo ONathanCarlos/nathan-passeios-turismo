@@ -211,6 +211,7 @@ export interface Reserva {
   created_at: string;
   codigo_reserva?: string | null;
   voucher_items?: Array<{ name: string; code: string }>;
+  checkout_payment_status?: "pending" | "paid" | "closed" | "payment_review";
   terms_acceptance?: { version: string; accepted_at: string } | null;
 }
 

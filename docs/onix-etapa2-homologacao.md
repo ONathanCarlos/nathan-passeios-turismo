@@ -9,7 +9,9 @@ O fluxo só volta para a tela de pré-reserva quando houve rejeição
 comprovadamente antes de iniciar a ordem (ex.: vagas insuficientes).
 Se houve falha sem resposta conclusiva, vai para consulta e não tenta
 cobrar de novo. O webhook assinado exige consulta ao provedor e o
-voucher só muda para pago após a validação. A tentativa do agendador
+voucher só muda para pago após a validação. Com a leitura privada do ADM
+ligada, o status do pagamento aparece separado do andamento da reserva;
+a informação não marca a vaga como confirmada nem habilita cobrança. A tentativa do agendador
 independente foi testada com Vault/rede simulados, sem hospedar job.
 No projeto real, as extensões Cron/Net estão disponíveis mas não
 estavam habilitadas na checagem de 19/12; a agenda não estava instalada.

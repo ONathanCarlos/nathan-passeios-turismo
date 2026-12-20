@@ -1,3 +1,4 @@
+import { safeAdminPaymentState, type AdminPaymentState } from "../_shared/checkoutAdminPayment.ts";
 import { brasiliaSlotInstant, eligibleSlotTour, isSlotTourKey, slotDayRange, slotLocalTime } from "../_shared/checkoutAdminSlots.ts";
 import { isTravelDate, isCountedTour } from "../_shared/tourAvailability.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -238,6 +239,15 @@ Deno.serve(async (req) => {
           issuanceByReservation.set(issue.reserva_id, issue);
         });
       }
+      const paymentByReservation = new Map<string, AdminPaymentState>();
+      if (Deno.env.get("ONIX_CHECKOUT_ADMIN_PAYMENT_READS") === "1" && reservationIds.length) {
+        const {data:payments,error:paymentsError}=await supabase.from("onix_checkout_orders")
+          .select("reservation_id,state").in("reservation_id",reservationIds);
+        if (!paymentsError) for (const row of payments ?? []) {
+          const value=safeAdminPaymentState(row.state);
+          if (value) paymentByReservation.set(row.reservation_id,value);
+        }
+      }
       return json({ ok: true, rows: rows.map((row: { id: string }) => {
         const issue = issuanceByReservation.get(row.id);
         return {
@@ -245,6 +255,7 @@ Deno.serve(async (req) => {
           codigo_reserva: issue?.codigo_reserva ?? null,
           voucher_items: issue ? itemsByIssuance.get(issue.id) || [] : [],
           terms_acceptance: acceptanceByReservation.get(row.id) ?? null,
+          ...(paymentByReservation.has(row.id) ? {checkout_payment_status:paymentByReservation.get(row.id)} : {}),
         };
       }) });
     }
