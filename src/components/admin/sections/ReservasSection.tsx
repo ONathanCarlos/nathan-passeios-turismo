@@ -63,7 +63,7 @@ export const ReservasSection = () => {
       <PaymentConnectionCheck />
       <div className="flex flex-wrap gap-2">
         <DateOccupancyAdmin />
-        {import.meta.env.VITE_ONIX_CHECKOUT_STAGING === "1" && <CheckoutSlotsAdmin />}
+        {import.meta.env.VITE_ONIX_DEPARTURE_ADMIN === "1" && <CheckoutSlotsAdmin />}
       </div>
       <p className="text-xs text-muted-foreground">Status geral indica o atendimento: marcar Concluída sem confirmação estruturada não abate vagas. Use Confirmar vagas por componente e data.</p>
       <div className="glass-card overflow-x-auto rounded-xl p-2">

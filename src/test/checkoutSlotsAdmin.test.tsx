@@ -31,19 +31,21 @@ function responder(action: string, saveResult: unknown = { data: { ok: true }, e
 describe("Ônix / ADM / Reservas: horários de pagamento", () => {
   beforeEach(() => {
     invoke.mockReset();
-    vi.stubEnv("VITE_ONIX_CHECKOUT_STAGING", "1");
+    vi.stubEnv("VITE_ONIX_DEPARTURE_ADMIN", "1");
+    vi.stubEnv("VITE_ONIX_CHECKOUT_STAGING", "");
   });
   afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
-  it("stays hidden and makes no inventory requests while feature is off", async () => {
-    vi.stubEnv("VITE_ONIX_CHECKOUT_STAGING", "");
+  it("stays hidden when only the checkout feature is on", async () => {
+    vi.stubEnv("VITE_ONIX_DEPARTURE_ADMIN", "");
+    vi.stubEnv("VITE_ONIX_CHECKOUT_STAGING", "1");
     mount();
     await screen.findByRole("button", { name: "Atualizar" }).then((button) => waitFor(() => expect(button).toBeEnabled()));
     expect(screen.queryByRole("button", { name: "Vagas por data e horário" })).not.toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("creates a new departure with an explicit, absolute 15 seats", async () => {
+  it("creates a new departure with an explicit, absolute 15 seats without staging payments", async () => {
     invoke.mockImplementation(async (_name, { body }) => responder(body.action));
     mount();
     await open();
@@ -55,6 +57,15 @@ describe("Ônix / ADM / Reservas: horários de pagamento", () => {
       action: "checkout_slot_save", token: "mock-admin-token", tour_key: "buggy",
       date: "2099-12-19", time: "16:00", remaining: 15, expected_revision: null,
     } });
+  });
+
+  it("cannot save when the isolated schema is missing", async () => {
+    invoke.mockResolvedValue({ data: null, error: { context: { json: async () => ({ error: "departure_schema_unavailable" }) } } });
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Vagas por data e horário" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nenhuma vaga foi alterada.");
+    expect(screen.queryByRole("button", { name: "Salvar vagas" })).not.toBeInTheDocument();
+    expect(invoke.mock.calls.some(([, arg]) => arg.body.action === "checkout_slot_save")).toBe(false);
   });
 
   it("closes only the selected departure and clears stale edits if inventory changed", async () => {

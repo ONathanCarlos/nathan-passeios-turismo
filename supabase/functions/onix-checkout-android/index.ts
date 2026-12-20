@@ -6,6 +6,8 @@ import { normalizeSubscription } from "../_shared/adminPushAuth.ts";
 import { pilotKey } from "../_shared/adminPushKey.ts";
 import { checkoutAndroidNotice, drainCheckoutNotices, type CheckoutNotice } from "../_shared/checkoutNoticeQueue.ts";
 
+import { checkoutPushTopic, isIsolatedAndroidBackend, matchesCheckoutPushEndpoint, verifyCheckoutPushSweep } from "../_shared/checkoutAndroidGuard.ts";
+
 const env=(name:string)=>Deno.env.get(name)??"";
 const result=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
   headers:{"Cache-Control":"private, no-store","Content-Type":"application/json"}});
@@ -13,19 +15,18 @@ const backend=env("SUPABASE_URL");
 const shared=env("ONIX_CHECKOUT_STAGING_SWEEP_SECRET");
 const service=env("SUPABASE_SERVICE_ROLE_KEY");
 
-function sandboxEnabled() {
-  try {
-    const db=new URL(backend);
-    return env("ONIX_CHECKOUT_ENABLE")==="sandbox-only"
-      && env("ONIX_CHECKOUT_STAGING_ANDROID")==="isolated-enrollment"
-      && db.origin===env("ONIX_CHECKOUT_STAGING_DB")
-      && !db.hostname.includes("tznharvftwgjpkqmxleb") && shared.length>=32 && service.length>=32;
-  } catch { return false; }
+function sandboxEnabled(testDeviceFingerprint:string) {
+  return env("ONIX_CHECKOUT_ENABLE")==="sandbox-only"
+    && env("ONIX_CHECKOUT_STAGING_ANDROID")==="isolated-enrollment"
+    && isIsolatedAndroidBackend(backend,env("ONIX_CHECKOUT_STAGING_DB"))
+    && /^[a-f0-9]{64}$/.test(testDeviceFingerprint)
+    && shared.length>=32 && service.length>=32;
 }
 
 Deno.serve(async req=>{
-  if(!sandboxEnabled())return result({ok:false},404);
-  if(req.method!=="POST" || req.headers.has("origin") || req.headers.get("authorization")!=="Bearer "+shared) {
+  const testDeviceFingerprint=env("ONIX_CHECKOUT_STAGING_ANDROID_ENDPOINT_SHA256");
+  if(!sandboxEnabled(testDeviceFingerprint))return result({ok:false},404);
+  if(req.method!=="POST" || req.headers.has("origin") || !(await verifyCheckoutPushSweep(req.headers.get("authorization")??"",shared))) {
     return result({ok:false},401);
   }
   const db=createClient(backend,service,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -45,7 +46,7 @@ Deno.serve(async req=>{
         if(error)throw Error("cannot_finish_notice");
         return data===true;
       },
-    },async notice=>{
+    },async (notice,stableEventId)=>{
       const payload=checkoutAndroidNotice(notice);
       if(!payload)return "retry";
       const {data:order,error:lookupError}=await db.from("onix_checkout_orders").select("state")
@@ -54,11 +55,11 @@ Deno.serve(async req=>{
       const {data:phone,error:phoneError}=await db.from("onix_android_booking_push")
         .select("endpoint,p256dh,auth").eq("slot",1).maybeSingle();
       const subscription=normalizeSubscription(phone?{endpoint:phone.endpoint,keys:{p256dh:phone.p256dh,auth:phone.auth}}:null);
-      if(phoneError || !subscription)return "retry";
+      if(phoneError || !subscription || !(await matchesCheckoutPushEndpoint(subscription.endpoint,testDeviceFingerprint)))return "retry";
       // Only isolated deployments with an explicitly enrolled test device
       // can use this path. No customer name, phone, amount or tour in payload.
       await webpush.sendNotification(subscription,JSON.stringify(payload),{
-        vapidDetails:vapid,TTL:600,urgency:"high",timeout:6500,
+        vapidDetails:vapid,TTL:600,urgency:"high",timeout:6500,topic:await checkoutPushTopic(stableEventId),
       });
       return "accepted";
     },5);

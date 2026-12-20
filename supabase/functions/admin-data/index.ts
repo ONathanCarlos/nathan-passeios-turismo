@@ -93,12 +93,19 @@ Deno.serve(async (req) => {
 
     if (["checkout_slot_tours", "checkout_slots_for_day", "checkout_slot_save"].includes(action)) {
       if (req.method !== "POST") return json({ ok: false, error: "invalid_method" }, 405);
-      if (Deno.env.get("ONIX_CHECKOUT_SLOTS_ENABLE") !== "1") {
+      // Preparing departure schedules must not change reservations, start
+      // payment, or switch the legacy confirmation/WhatsApp workflow.
+      const editorEnabled = Deno.env.get("ONIX_DEPARTURE_ADMIN_ENABLE") === "1";
+      const existingSharedStockLookup = action === "checkout_slots_for_day" &&
+        Deno.env.get("ONIX_CHECKOUT_SLOTS_ENABLE") === "1";
+      if (!editorEnabled && !existingSharedStockLookup) {
         return json({ ok: false, error: "checkout_slots_disabled" }, 404);
       }
 
       const activeTours = () => supabase.from("tours").select("key,nome_pt").eq("ativo", true);
       if (action === "checkout_slot_tours") {
+        const { error: readinessError } = await supabase.from("onix_checkout_slots").select("id").limit(1);
+        if (readinessError) return json({ ok: false, error: "departure_schema_unavailable" }, 503);
         const { data, error } = await activeTours().order("nome_pt");
         if (error) return json({ ok: false, error: "checkout_slot_list_failed" }, 503);
         return json({ ok: true, tours: (data ?? []).filter(eligibleSlotTour) });

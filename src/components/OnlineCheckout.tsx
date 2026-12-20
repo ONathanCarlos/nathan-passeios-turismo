@@ -1,3 +1,4 @@
+import { knownStartRefusal } from "../../supabase/functions/_shared/checkoutStartOutcome";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,11 +25,30 @@ const COPY = {
   it:["Pagamento online di prova","La tua e-mail","Scegli un orario per ogni tour","Non ci sono posti sufficienti. Puoi comunque inviare la richiesta.","Genera pagamento di prova","In attesa della conferma del pagamento","Apri il pagamento di prova","Copia il codice Pix di prova","Codice Pix copiato","Pagamento di prova approvato","Pagamento non completato","Pagamento in verifica. Non pagare di nuovo.","Apri il voucher","Invia la prenotazione su WhatsApp","Controlla di nuovo","Impossibile verificare lo stato. Ricontrolla prima di tentare un altro pagamento.","Scegli un orario","Nessun addebito reale verrà effettuato."],
 } satisfies Record<Lang, string[]>;
 
+const REVIEW_REQUIRED: Record<Lang,string> = {
+  pt:"Não foi possível iniciar o pagamento. Revise a reserva ou envie a pré-reserva pelo WhatsApp.",
+  es:"No se pudo iniciar el pago. Revisa la reserva o envía la prerreserva por WhatsApp.",
+  en:"Payment could not start. Review your booking or send your booking request on WhatsApp.",
+  fr:"Le paiement n’a pas pu démarrer. Vérifiez la réservation ou envoyez la demande sur WhatsApp.",
+  it:"Impossibile iniziare il pagamento. Verifica la prenotazione o invia la richiesta su WhatsApp.",
+};
+
+class NotStarted extends Error {
+  constructor(readonly reason: "availability"|"review") { super("checkout_not_started"); }
+}
+
 async function request(session: Session, action: "options"|"start"|"status", extra = {}) {
   const {data,error} = await supabase.functions.invoke<Data>("onix-checkout",{
     body: {action, requestId:session.requestId,proof:session.proof,...extra},
   });
-  if (error || !data?.ok) throw new Error("checkout_unavailable");
+  if (error || !data?.ok) {
+    if (action === "start" && error && "context" in error && error.context instanceof Response) {
+      const body = await error.context.clone().json().catch(()=>null);
+      const refusal = knownStartRefusal(body,error.context.status);
+      if (refusal) throw new NotStarted(refusal);
+    }
+    throw new Error("checkout_unavailable");
+  }
   return data;
 }
 
@@ -123,6 +143,9 @@ export function OnlineCheckout({review,lang,onStarted}: {review:CheckoutReview;l
   const [email,setEmail] = useState("");
   const [running,setRunning] = useState(false);
   const [error,setError] = useState(false);
+  const [refused,setRefused] = useState(false);
+  const [requiresReview,setRequiresReview] = useState(false);
+  const startLock = useRef(false);
   const navigate = useNavigate();
   useEffect(()=>{
     let active = true;
@@ -135,14 +158,17 @@ export function OnlineCheckout({review,lang,onStarted}: {review:CheckoutReview;l
   const missing = needed.some(k=>!slots.some(s=>s.tour_key===k));
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (running || missing || needed.some(k=>!selected[k])) return;
+    if (startLock.current || requiresReview || missing || needed.some(k=>!selected[k])) return;
+    startLock.current=true;
     setRunning(true);
     setError(false);
+    setRefused(false);
+    const browserSession = JSON.stringify({requestId:review.requestId,proof:review.proof,voucherPath:review.voucherPath});
     try {
-      sessionStorage.setItem(STORAGE, JSON.stringify({requestId:review.requestId,proof:review.proof,voucherPath:review.voucherPath}));
-    } catch { setError(true); setRunning(false); return; }
-    // Move to a status screen even after a network error. The provider may
-    // have received the order; do not show the unpaid WhatsApp draft again.
+      sessionStorage.setItem(STORAGE,browserSession);
+    } catch {
+      setError(true); setRunning(false); startLock.current=false; return;
+    }
     let result: Order|null = null;
     try {
       const data = await request(review,"start",{
@@ -150,15 +176,31 @@ export function OnlineCheckout({review,lang,onStarted}: {review:CheckoutReview;l
         email,slotIds:needed.map(k=>selected[k]),
       });
       result=data.checkout ?? null;
-    } finally {
-      onStarted(result);
-      navigate("/pagamento/retorno-teste", {replace:true});
+    } catch (failure) {
+      if (failure instanceof NotStarted) {
+        try { if(sessionStorage.getItem(STORAGE)===browserSession) sessionStorage.removeItem(STORAGE); } catch { /* keep storage errors private */ }
+        setRefused(true);
+        if (failure.reason==="availability") {
+          setSelected({});
+          try {
+            const refreshed=await request(review,"options");
+            if(refreshed.test===true) setOpts(refreshed);
+            else setRequiresReview(true);
+          } catch { setRequiresReview(true); }
+        } else setRequiresReview(true);
+        setRunning(false); startLock.current=false;
+        return;
+      }
+      // The request may have created an order. Show status, not another pay button.
     }
+    onStarted(result);
+    navigate("/pagamento/retorno-teste", {replace:true});
   };
   return <section className="space-y-3 rounded-2xl border border-turquoise/35 bg-night/80 p-4 sm:p-5">
     <h3 className="text-lg font-bold">{c[0]} · {review.method==="pix"?"Pix":"Mercado Pago"}</h3>
     <p className="text-sm text-amber-200">{c[17]}</p>
-    {missing ? <p role="status">{c[3]}</p> : <form className="space-y-3" onSubmit={e=>void start(e).catch(()=>{})}>
+    {refused && <p role="alert" className="text-sm text-amber-100">{REVIEW_REQUIRED[lang]}</p>}
+    {missing ? <p role="status">{c[3]}</p> : requiresReview ? null : <form className="space-y-3" onSubmit={e=>void start(e).catch(()=>{})}>
       {!!needed.length && <fieldset className="space-y-3"><legend className="text-sm">{c[2]}</legend>
         {needed.map(key=><label key={key} className="block text-sm"><span className="capitalize">{key.replace(/[_-]/g," ")}</span>
           <select required value={selected[key]??""} onChange={e=>setSelected(v=>({...v,[key]:e.target.value}))}

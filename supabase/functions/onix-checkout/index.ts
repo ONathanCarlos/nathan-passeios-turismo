@@ -1,3 +1,4 @@
+import { confirmedBeforeHold } from "../_shared/checkoutStartOutcome.ts";
 import { bindCheckoutSelection } from "../_shared/checkoutSelection.ts";
 import { allowCheckoutReviewCapture } from "../_shared/checkoutReviewCapture.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.105.4";
@@ -71,6 +72,7 @@ Deno.serve(async req => {
   const browser = req.headers.get("origin") === origin;
   if (req.method === "OPTIONS" && browser) return response({});
   if (req.method !== "POST") return response({ ok:false },405);
+  let canReportNoStart = false;
   try {
     const productionGateway = () => productionReadGateway(env("Pagamento_Mercado_Pago"), env("ONIX_CHECKOUT_PRODUCTION_SELLER_ID"));
     if (production && browser) {
@@ -108,7 +110,8 @@ Deno.serve(async req => {
     }
     // Scheduler uses a verifier separate from shopper credentials.
     const scheduler = env(production ? "ONIX_CHECKOUT_PRODUCTION_SWEEP_SECRET" : "ONIX_CHECKOUT_STAGING_SWEEP_SECRET");
-    if (!browser && scheduler && req.headers.get("authorization") === "Bearer " + scheduler) {
+    if (!req.headers.has("origin") && scheduler && req.headers.get("authorization") === "Bearer " + scheduler &&
+        (!production || req.headers.get("x-onix-sweep") === "v1")) {
       const jobs = await read<OrderRow[]>(db.rpc("onix_checkout_claim_sweep",{p_limit:10}));
       const runs = await Promise.allSettled(jobs.map(refresh));
       const ok = runs.filter(r=>r.status==="fulfilled").length;
@@ -133,6 +136,7 @@ Deno.serve(async req => {
       .eq("request_id",requestId).eq("request_proof_hash",voucherProof).eq("status","issued").maybeSingle());
     if (!issued || new Date(issued.request_expires_at).getTime() <= Date.now()) reject("checkout_not_found",404);
 
+    canReportNoStart = input.action === "start" && !existing;
     const [reservation,items] = await Promise.all([
       read<Reservation | null>(db.from("reservas").select("data_viagem,passageiros,cupom_aplicado,valor_com_desconto,destino,status")
         .eq("id",issued.reserva_id).maybeSingle()),
@@ -195,11 +199,14 @@ Deno.serve(async req => {
       quote = resolveCatalogPurchase({items,tours,package:pack,qr:promo,savedDate:reservation.data_viagem,
         savedPeople:issued.total_pessoas,savedAdults:reservation.passageiros,savedCoupon:reservation.cupom_aplicado,
         ages:pickedAges,method:input.method,shownCents:expected});
-    } catch { return response({ok:false,error:"price_changed_review"},409); }
+    } catch { reject("price_changed_review"); }
     // Reject a live seller credential before holding inventory.
     if (env("ONIX_CHECKOUT_STAGING_CREATE") !== "private-test-only") reject("checkout_unavailable",503);
     const provider = await gateway();
     if (!provider.creationEnabled) reject("checkout_unavailable",503);
+    // A database error or disconnect from here on can hide an accepted write.
+    // Never allow clients to re-enter checkout from an ambiguous response.
+    canReportNoStart = false;
     const row = await read<OrderRow>(db.rpc("onix_checkout_hold",{p_id:requestId,p_reservation_id:issued.reserva_id,
       p_proof_hash:orderProof,p_total_cents:quote.totalCents,p_people:quote.people,p_method:input.method,p_slots:input.slotIds,p_receipt_email:input.email}));
     if (row.gateway_order_id || row.state!=="pending") return response({ok:true,checkout:asCustomer(row)});
@@ -216,7 +223,8 @@ Deno.serve(async req => {
     const verified = await refresh(attached);
     return response({ok:true,checkout:asCustomer(verified)});
   } catch (err) {
-    if (err instanceof CheckoutFailure) return response({ok:false,error:err.message},err.status);
+    if (err instanceof CheckoutFailure) return response({ok:false,error:err.message,
+      ...(canReportNoStart && confirmedBeforeHold(err.message,err.status) ? {startOutcome:"not_started"} : {})},err.status);
     return response({ok:false,error:"checkout_unavailable"},503);
   }
 });
