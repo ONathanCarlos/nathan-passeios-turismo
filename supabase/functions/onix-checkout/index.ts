@@ -27,7 +27,8 @@ function allowed() {
     const front = new URL(origin), db = new URL(backend);
     if (production) return !!secret && liveBackends.has(db.origin);
     return mode === "sandbox-only" && !!secret && !liveBackends.has(db.origin) &&
-      front.origin === origin && front.protocol === "https:" && db.origin === env("ONIX_CHECKOUT_STAGING_DB") &&
+      front.origin === origin && front.protocol === "https:" && db.protocol === "https:" &&
+      db.origin === env("ONIX_CHECKOUT_STAGING_DB") &&
       !db.hostname.includes("tznharvftwgjpkqmxleb") &&
       !/(^|\.)(onixturismobuzios|nathanturismo)\.com\.br$/i.test(front.hostname);
   } catch { return false; }
