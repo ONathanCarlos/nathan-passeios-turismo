@@ -11,7 +11,8 @@ interface SlotTour { key: string; nome_pt: string }
 interface Slot { id: string; time: string; starts_at: string; remaining: number; revision: number }
 
 const errors: Record<string, string> = {
-  checkout_slots_disabled: "O controle de horários do pagamento não está habilitado.",
+  checkout_slots_disabled: "A agenda de saídas não está habilitada para este ambiente.",
+  departure_schema_unavailable: "A agenda de saídas ainda não está pronta. Nenhuma vaga foi alterada.",
   unauthorized: "Sua sessão do ADM expirou. Entre novamente.",
   slot_changed_refresh: "As vagas mudaram desde a última consulta. Selecione o horário novamente e confira o saldo antes de salvar.",
   tour_unavailable: "Este passeio não está mais ativo. Atualize o painel.",
@@ -98,7 +99,7 @@ export function CheckoutSlotsAdmin() {
         <DialogHeader>
           <DialogTitle>Vagas por data e horário</DialogTitle>
           <DialogDescription>
-            Informe as vagas livres para pagamento online, descontando as já vendidas ou retidas. Se restam 15, digite 15. Use zero para fechar a venda daquele horário.
+            Informe o saldo livre confirmado com o parceiro, sem contar vagas vendidas ou retidas. Use zero para fechar o horário na agenda. Este controle não ativa pagamento.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -130,7 +131,7 @@ export function CheckoutSlotsAdmin() {
                   {slot.time} · {slot.remaining === 1 ? "1 vaga" : `${slot.remaining} vagas`}
                 </Button>
               ))}
-            </div> : <p className="text-sm text-muted-foreground">Sem horário cadastrado. A pré-reserva continua disponível, sem cobrança.</p>}
+            </div> : <p className="text-sm text-muted-foreground">Sem horário cadastrado. As pré-reservas seguem no fluxo atual.</p>}
           </div>
           <form className="space-y-3 rounded-xl border border-border p-3" onSubmit={(event) => void save(event)}>
             <div className="flex flex-wrap items-center justify-between gap-1">
