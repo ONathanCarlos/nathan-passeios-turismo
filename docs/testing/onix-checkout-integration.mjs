@@ -19,13 +19,14 @@ const { PGlite } = await import(pathToFileURL(require.resolve("@electric-sql/pgl
 const db = new PGlite();
 const sha = s => createHash("sha256").update(s).digest("hex");
 const runtime = {
-  SUPABASE_URL: "https://local-postgrest.example.test", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service-012345678901234567890",
+  SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "fixture-only-service-012345678901234567890",
   ONIX_CHECKOUT_ENABLE:"sandbox-only", ONIX_CHECKOUT_STAGING_ORIGIN:"https://local-front.example.test",
-  ONIX_CHECKOUT_STAGING_DB:"https://local-postgrest.example.test", ONIX_CHECKOUT_VOUCHER_STATUS:"1",
+  ONIX_CHECKOUT_STAGING_DB:"https://abcdefghijklmnopqrst.supabase.co", ONIX_CHECKOUT_VOUCHER_STATUS:"1",
   ONIX_CHECKOUT_STAGING_CREATE:"private-test-only", ONIX_CHECKOUT_STAGING_SELLER_ID:"987654",
   MP_TEST_ACCESS_TOKEN:"fixture-only-gateway", MP_TEST_WEBHOOK_SECRET:"fixture-only-webhook",
   ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"fixture-only-worker-012345678901234567890",
   ONIX_CHECKOUT_STAGING_ANDROID:"isolated-enrollment",
+  ONIX_CHECKOUT_STAGING_ANDROID_ENDPOINT_SHA256:sha("https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY"),
 };
 let edge;
 globalThis.Deno = {env:{ get:k=>runtime[k] },serve:f=>{edge=f;}};
@@ -132,7 +133,7 @@ async function load(source){
   new Function("require","module","exports",result.outputFiles[0].text)(require,mod,mod.exports);
   return mod.exports;
 }
-const checkoutURL="https://local-postgrest.example.test/functions/v1/onix-checkout";
+const checkoutURL="https://abcdefghijklmnopqrst.supabase.co/functions/v1/onix-checkout";
 const browser = (f,body, query="") => edge(new Request(checkoutURL+query,{method:"POST",headers:{origin:runtime.ONIX_CHECKOUT_STAGING_ORIGIN},
   body:JSON.stringify({requestId:f.req,proof:f.proof,...body})}));
 function hook(f, signed, claim) {
@@ -312,23 +313,32 @@ try{
   console.log("PASS: the persisted notice queue claims each event once per lease; simulated temporary failure retries with the same id, without any real notifications.");
   // Use actual worker and service worker; intercept only the external push transport.
   const sent=[];
+  const topics=[];
   globalThis.onixFixturePush=async (subscription,body,settings)=>{
     assert.equal(subscription.endpoint,"https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY");
     const parsed=JSON.parse(body);
     assert.deepEqual(Object.keys(parsed).sort(),["id","kind"]);
     assert.equal(settings.urgency,"high");
+    assert.match(settings.topic,/^[A-Za-z0-9_-]{32}$/);
+    topics.push(settings.topic);
     sent.push(parsed);
   };
   await db.query("insert into public.onix_android_booking_push values(1,$1,$2,$3)",
     ["https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY","B"+"a".repeat(86),"a".repeat(22)]);
   await db.query("update public.onix_checkout_events set dispatched_at=null,next_attempt_at=now() where order_id in ($1,$2) and event<>'customer_paid'",[a.req,c.req]);
   await load("supabase/functions/onix-checkout-android/index.ts");
-  const androidURL="https://local-postgrest.example.test/functions/v1/onix-checkout-android";
+  const androidURL="https://abcdefghijklmnopqrst.supabase.co/functions/v1/onix-checkout-android";
   const notify=(yes)=>edge(new Request(androidURL,{method:"POST",headers:{authorization:"Bearer "+(yes?runtime.ONIX_CHECKOUT_STAGING_SWEEP_SECRET:"wrong")}}));
   assert.equal((await notify(false)).status,401);
+  runtime.ONIX_CHECKOUT_STAGING_ANDROID_ENDPOINT_SHA256="0".repeat(64);
+  assert.deepEqual(await (await notify(true)).json(),{ok:false,claimed:2,accepted:0,retry:2});
+  assert.equal(sent.length,0);
+  runtime.ONIX_CHECKOUT_STAGING_ANDROID_ENDPOINT_SHA256=sha("https://fcm.googleapis.com/fcm/send/FIXTURE_ONLY");
+  await db.query("update public.onix_checkout_events set next_attempt_at=now() where order_id in ($1,$2) and event<>'customer_paid'",[a.req,c.req]);
   assert.deepEqual(await (await notify(true)).json(),{ok:true,claimed:2,accepted:2,retry:0});
   assert.deepEqual(await (await notify(true)).json(),{ok:true,claimed:0,accepted:0,retry:0});
   assert.deepEqual(sent.map(p=>p.kind).sort(),["payment_paid","payment_review"]);
+  assert.equal(new Set(topics).size,2);
   const listeners=new Map(),rendered=[];
   const fakeSelf={addEventListener:(event,fn)=>listeners.set(event,fn),registration:{showNotification:(title,opts)=>{
     rendered.push({title,body:opts.body,tag:opts.tag,renotify:opts.renotify});return Promise.resolve();
